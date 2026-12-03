@@ -1794,6 +1794,426 @@
           }
         }
       }
+    },
+    "None yet. Connect the controller, wait 10 seconds, hold L3 + R3 for over 2 seconds and let go. Through the dongle it can take up to 20 seconds; do not hold them again meanwhile. If there is still none, update the driver in the Driver section, then unplug and plug in again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có. Nối tay cầm, đợi 10 giây rồi giữ L3 + R3 hơn 2 giây và thả. Qua dongle có thể phải đợi đến 20 giây, đừng giữ lại trong lúc đó. Nếu vẫn chưa có, cập nhật driver trong mục Trình điều khiển rồi rút và cắm lại."
+          }
+        }
+      }
+    },
+    "Sends the gyro and accelerometer of a GameSir G7 Pro (Xbox/GIP mode: cable 3537:1003, or 2.4 GHz dongle 3537:1004) to emulators over the DSU (cemuhook) protocol. Buttons and sticks still come from the Xbox Wireless Controller, as before." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đưa gyro và gia tốc của GameSir G7 Pro (chế độ Xbox/GIP: cáp 3537:1003, hoặc dongle 2.4G 3537:1004) tới giả lập qua giao thức DSU (cemuhook). Nút và cần analog vẫn đi theo Xbox Wireless Controller như cũ."
+          }
+        }
+      }
+    },
+    "Connect the controller in Xbox mode (cable or dongle), wait about 10 seconds, then hold L3 + R3 for over 2 seconds and let go. Through the dongle it can take up to 20 seconds. Hold them again to turn it off; do that when you finish playing, the sensors do not turn themselves off." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nối tay cầm ở chế độ Xbox (cáp, hoặc dongle), đợi khoảng 10 giây, rồi giữ L3 + R3 hơn 2 giây và thả. Qua dongle có thể phải đợi đến 20 giây. Giữ lại lần nữa để tắt; nhớ tắt khi chơi xong, cảm biến không tự tắt."
+          }
+        }
+      }
+    },
+    "Off. Hold L3 + R3 for over 2 seconds, then let go. Through the dongle it can take up to 20 seconds; do not hold them again meanwhile. If it still does not turn on, unplug, plug in again, wait 10 seconds and retry." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang tắt. Giữ L3 + R3 hơn 2 giây rồi thả. Qua dongle có thể phải đợi đến 20 giây, đừng giữ lại trong lúc đó. Nếu vẫn không bật được, rút ra, cắm lại, đợi 10 giây rồi thử lại."
+          }
+        }
+      }
+    },
+    "In Eden: press ⌘, (Settings or Preferences in Eden's menu) › Controls › Player 1, click \"Motion 1\", then shake the controller hard within 4 seconds, touching no button or stick." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trong Eden: nhấn ⌘, (Settings hoặc Preferences trong menu của Eden) › Controls › Player 1, bấm nút \"Motion 1\" rồi lắc mạnh tay cầm trong 4 giây, không chạm nút hay cần."
+          }
+        }
+      }
+    },
+    "The first time: lay the controller flat and still on a table and click \"Level Accelerometer\". Without that, tilt in the emulator may be wrong." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lần đầu: đặt tay cầm phẳng và yên trên bàn rồi bấm \"Cân gia tốc\". Chưa cân thì độ nghiêng trong giả lập có thể sai."
+          }
+        }
+      }
+    },
+    "Port %@ is in use by another program. Quit it, then turn the switch off and on again." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cổng %@ đang được chương trình khác dùng. Tắt chương trình đó rồi gạt công tắc tắt và bật lại."
+          }
+        }
+      }
+    },
+    "Reset, turn the controller exactly 360° and read the angle: however far off it is, the gyro scale is off by as much" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt về 0, xoay tay cầm đúng 360° rồi xem góc: lệch bao nhiêu là tỉ lệ gyro lệch bấy nhiêu"
+          }
+        }
+      }
+    },
+    "Lay the controller flat and still on a table, then click: that pose becomes level, and is remembered" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt tay cầm phẳng và yên trên bàn rồi bấm: tư thế đó thành mốc nằm phẳng, và được nhớ"
+          }
+        }
+      }
+    },
+    "Send motion to emulators (this Mac only, 127.0.0.1:%@)" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gửi chuyển động tới giả lập (chỉ trong máy này, 127.0.0.1:%@)"
+          }
+        }
+      }
+    },
+    "Turn on the switch above. Keep XPadMac open while you play (the window may be minimized)." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bật công tắc ở trên. Giữ XPadMac mở trong lúc chơi (thu nhỏ cửa sổ cũng được)."
+          }
+        }
+      }
+    },
+    "still, in any pose: 0.85 to 1.15; outside that, the accelerometer is off" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "để yên ở mọi tư thế: 0.85 đến 1.15; nếu ngoài khoảng đó, gia tốc kế đang lệch"
+          }
+        }
+      }
+    },
+    "If a direction is reversed, the \"Right direction\" column tells which axis it is." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nếu một chiều bị ngược, xem cột \"Chiều đúng\" để biết trục nào."
+          }
+        }
+      }
+    },
+    "Could not send: %@" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không gửi được: %@"
+          }
+        }
+      }
+    },
+    "Programs receiving: %lld" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Số chương trình đang nhận: %lld"
+          }
+        }
+      }
+    },
+    "turning right: positive (not measured on a real controller)" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xoay sang phải: dương (chưa đo trên máy thật)"
+          }
+        }
+      }
+    },
+    "Live Values (as the emulator gets them)" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Số đo trực tiếp (đúng như giả lập nhận)"
+          }
+        }
+      }
+    },
+    "Frames missed: %lld" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Khung bị lỡ: %lld"
+          }
+        }
+      }
+    },
+    "No program is connected" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chưa có chương trình nào kết nối"
+          }
+        }
+      }
+    },
+    "Could not open port %@." : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Không mở được cổng %@."
+          }
+        }
+      }
+    },
+    "right side down 90°: about +1" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nghiêng phải 90°: khoảng +1"
+          }
+        }
+      }
+    },
+    "rolling right: positive" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "nghiêng sang phải: dương"
+          }
+        }
+      }
+    },
+    "nose up 90°: about +1" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ngẩng mũi 90°: khoảng +1"
+          }
+        }
+      }
+    },
+    "Controller motion" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chuyển động của tay cầm"
+          }
+        }
+      }
+    },
+    "Motion Sensors" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cảm biến chuyển động"
+          }
+        }
+      }
+    },
+    "On, receiving data" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đang bật, có dữ liệu"
+          }
+        }
+      }
+    },
+    "nose up: positive" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ngẩng mũi lên: dương"
+          }
+        }
+      }
+    },
+    "flat: about −1" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "để phẳng: khoảng −1"
+          }
+        }
+      }
+    },
+    "Using It with Eden" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cách dùng với Eden"
+          }
+        }
+      }
+    },
+    "The server is off" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ đang tắt"
+          }
+        }
+      }
+    },
+    "Expected" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giá trị mong đợi"
+          }
+        }
+      }
+    },
+    "Last error" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lỗi gần nhất"
+          }
+        }
+      }
+    },
+    "Reset Angles" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Đặt góc về 0"
+          }
+        }
+      }
+    },
+    "DSU Server" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Máy chủ DSU"
+          }
+        }
+      }
+    },
+    "Angle turned" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Góc đã xoay"
+          }
+        }
+      }
+    },
+    "Level Accelerometer" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cân gia tốc"
+          }
+        }
+      }
+    },
+    "Right direction" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiều đúng"
+          }
+        }
+      }
+    },
+    "Emulators" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Giả lập"
+          }
+        }
+      }
+    },
+    "Accelerometer" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gia tốc"
+          }
+        }
+      }
+    },
+    "°/s" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "°/giây"
+          }
+        }
+      }
+    },
+    "Magnitude" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Độ lớn"
+          }
+        }
+      }
+    },
+    "Gyro" : {
+      "localizations" : {
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gyro"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

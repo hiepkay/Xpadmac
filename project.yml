@@ -3,7 +3,7 @@
 #
 # Two targets:
 #   XPadMac     the SwiftUI host app (App/), macOS 14+
-#   XPadDriver  the DriverKit extension (Driver/ + Shared/*.c), embedded in
+#   XPadDriver  the DriverKit extension (Driver/ + Shared/*.c but dsu.c), embedded in
 #               the app at Contents/Library/SystemExtensions
 #
 # DEVELOPMENT_TEAM, BUNDLE_ID_PREFIX and the versions come from
@@ -38,6 +38,10 @@ targets:
     platform: macOS
     sources:
       - path: App
+      - path: Shared            # the app's C: motion and the DSU server's packets
+        includes:
+          - "xpad_motion.*"
+          - "dsu.*"
     dependencies:
       # A driver-extension dependency with embed: true is copied into the
       # app's Contents/Library/SystemExtensions ("Embed System Extensions").
@@ -49,6 +53,10 @@ targets:
         PRODUCT_NAME: XPadMac
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX)xpadmac
         INFOPLIST_FILE: App/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: App/XPadMac-Bridging-Header.h
+        HEADER_SEARCH_PATHS:
+          - $(inherited)
+          - $(SRCROOT)/Shared
         GENERATE_INFOPLIST_FILE: NO
         CODE_SIGN_ENTITLEMENTS: App/XPadMac.entitlements
         # Automatic unless `make build APP_PROFILE=...` (see Config.xcconfig).
@@ -85,6 +93,8 @@ targets:
         includes:
           - "*.c"
           - "*.h"
+        excludes:
+          - "dsu.*"
     settings:
       base:
         SDKROOT: driverkit

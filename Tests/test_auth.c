@@ -435,7 +435,31 @@ static void test_what_fails(void)
     CHECK_EQ(P.g.auth.state, GIP_AUTH_FAILED);
     CHECK(ends_with_complete(&P));
 
-    TEST("auth silence: the plain complete 2 s after the last word");
+    TEST("auth an answer lost (the G7 Pro's dock): a new Host Hello 2 s later, the late answer ignored");
+    test_log_clear();
+    pad_start(&P, 1, NULL, 0, 0, 0x3537);
+    {
+        const uint8_t status[] = { 0x03, 0x20, 0x00, 0x04, 0x87, 0x00, 0x00, 0x00 };
+        pad_rx(&P, status, (int)sizeof status);
+    }
+    P.silent_after = 1;                         /* the Client Hello arrives, the certificate does not */
+    pad_run(&P);
+    test_random_feed(av_v1_random, sizeof av_v1_random);
+    P.now += 2000;
+    gip_tick(&P.g, P.now, rec_send, &P.r);
+    CHECK_EQ(P.g.auth.state, GIP_AUTH_RUNNING);
+    CHECK_EQ(P.g.auth_fallbacks, 0);
+    CHECK_EQ(P.r.len[P.r.n - 1], 62);           /* a Host Hello, no "complete" */
+    CHECK(test_log_find(0, "auth started over, 1 of 2") >= 0);
+    P.silent_after = 0;
+    pad_send(&P, av_v1_client_hello, (int)sizeof av_v1_client_hello);
+    CHECK(test_log_find(0, "message 02 while waiting for 00, ignored") >= 0);
+    pad_run(&P);
+    CHECK_EQ(P.g.auth.state, GIP_AUTH_DONE);
+    CHECK_EQ(P.g.auth_done, 1);
+    CHECK_EQ(P.completes, 1);
+
+    TEST("auth silence: the plain complete 2 s after the last word, once started over twice");
     test_log_clear();
     pad_start(&P, 1, NULL, 0, 0, 0x3537);
     {
@@ -446,6 +470,7 @@ static void test_what_fails(void)
     pad_run(&P);
     n = P.r.n;
     CHECK_EQ(P.g.auth.state, GIP_AUTH_RUNNING);
+    P.g.auth_again = 2;
     for (t = P.now; t < P.now + 1999; t += 10) gip_tick(&P.g, t, rec_send, &P.r);
     CHECK_EQ(P.r.n, n);
     gip_tick(&P.g, P.now + 2000, rec_send, &P.r);

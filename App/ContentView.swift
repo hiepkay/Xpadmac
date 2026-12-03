@@ -2,8 +2,8 @@
 //  ContentView.swift
 //  XPadMac
 //
-//  Main window: a sidebar with the sections (Driver, Controllers, Polling
-//  rate, Diagnostics) and the selected section on the right.
+//  Main window: a sidebar with the sections (Driver, Controllers, Motion,
+//  Polling rate, Diagnostics) and the selected section on the right.
 //
 //  SPDX-License-Identifier: GPL-3.0-or-later
 //
@@ -12,7 +12,7 @@ import SwiftUI
 
 /// The sections of the main window.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
-    case driver, controllers, pollingRate, diagnostics
+    case driver, controllers, motion, pollingRate, diagnostics
 
     var id: Self { self }
 
@@ -20,6 +20,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .driver: String(localized: "Driver")
         case .controllers: String(localized: "Controllers")
+        case .motion: String(localized: "Motion Sensors")
         case .pollingRate: String(localized: "Polling Rate")
         case .diagnostics: String(localized: "USB Diagnostics")
         }
@@ -29,6 +30,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         switch self {
         case .driver: "puzzlepiece.extension"
         case .controllers: "gamecontroller"
+        case .motion: "gyroscope"
         case .pollingRate: "speedometer"
         case .diagnostics: "stethoscope"
         }
@@ -39,6 +41,7 @@ struct ContentView: View {
     let extensionManager: ExtensionManager
     let controllerMonitor: ControllerMonitor
     let pollingRateMeter: PollingRateMeter
+    let motionOutput: MotionOutput
     let diagnostics: USBDiagnosticsModel
 
     @State private var selection: AppSection? = .driver
@@ -58,6 +61,8 @@ struct ContentView: View {
                 DriverView(manager: extensionManager)
             case .controllers:
                 ControllersView(monitor: controllerMonitor)
+            case .motion:
+                MotionView(output: motionOutput)
             case .pollingRate:
                 PollingRateView(meter: pollingRateMeter)
             case .diagnostics:
@@ -78,7 +83,7 @@ struct ContentView: View {
         switch section {
         case .driver: 0
         case .controllers: controllerMonitor.controllers.count
-        case .pollingRate: 0
+        case .motion, .pollingRate: 0
         case .diagnostics: diagnostics.devices.count
         }
     }

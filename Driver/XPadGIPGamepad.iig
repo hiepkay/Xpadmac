@@ -87,6 +87,9 @@ private:
 
     void publish(uint64_t timestamp) LOCALONLY;
 
+    /* The pad's motion, as this service's XPadMotion property. */
+    void publishMotion(uint64_t timestamp) LOCALONLY;
+
     void armTimer() LOCALONLY;
 
     /* Stops the motors when the last rumble report's play time ran out. */

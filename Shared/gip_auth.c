@@ -141,6 +141,7 @@ static int build(gip_auth_t *a, uint8_t cmd, const uint8_t *body, int blen, uint
     if (blen) memcpy(out + FULL_HDR_LEN, body, (size_t)blen);
     memset(out + FULL_HDR_LEN + blen, 0, TRAILER_LEN);
     a->last_sent = cmd;
+    a->want = 0;
     gip_sha256_update(&a->transcript, out + HDR_LEN, (size_t)dlen);
     return total;
 }
@@ -159,6 +160,7 @@ static int request(gip_auth_t *a, uint8_t cmd, int want, uint8_t *out, int max, 
     out[4] = (uint8_t)(dlen >> 8);
     out[5] = (uint8_t)dlen;
     memset(out + HDR_LEN, 0, TRAILER_LEN);
+    a->want = cmd;
     *olen = HDR_LEN + TRAILER_LEN;
     return GIP_AUTH_SEND;
 }
@@ -363,10 +365,12 @@ static int data(gip_auth_t *a, const uint8_t *msg, int len, long now, uint8_t *o
 int gip_auth_rx(gip_auth_t *a, const uint8_t *msg, int len, long now, uint8_t *out, int max, int *olen)
 {
     int dummy;
+    long heard;
 
     if (!olen) olen = &dummy;
     *olen = 0;
     if (a->state != GIP_AUTH_RUNNING || !msg || !out) return GIP_AUTH_NOTHING;
+    heard = a->t_step;
     a->t_step = now;
     /* Control (context 01): COMPLETE 00 or RESET 01. xone would read it as
      * a handshake header; a RESET starts the handshake over here. */
@@ -394,6 +398,12 @@ int gip_auth_rx(gip_auth_t *a, const uint8_t *msg, int len, long now, uint8_t *o
         return acknowledged(a, now, out, max, olen);
     }
     if (len < FULL_HDR_LEN) return fail(a, now, "a message under 10 bytes");
+    if (msg[3] != a->want) {                    /* late, from a handshake that was started over */
+        xpad_log("gip %s +%ld auth: message %02x while waiting for %02x, ignored", a->name, since(a, now), msg[3],
+                 a->want);
+        a->t_step = heard;
+        return GIP_AUTH_NOTHING;
+    }
     if (msg[3] != msg[6]) {                     /* the pad speaks v2 (auth.c:573-579) */
         if (a->version == 2) {
             if (a->restarts >= MAX_RESTARTS) return fail(a, now, "commands differ in a v2 handshake");

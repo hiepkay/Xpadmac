@@ -29,6 +29,7 @@
 #include "XPadGIPGamepad.h"
 #include "XPadCommon.h"
 #include "gip.h"
+#include "xpad_motion.h"
 
 static constexpr uint32_t kReadCount = 2;           /* interrupt-IN transfers always queued */
 static constexpr uint32_t kReadSize = 64;           /* or the endpoint's max packet, if larger */
@@ -68,6 +69,7 @@ struct XPadGIPGamepad_IVars {
     uint32_t                  writeErrorsInRow;
     XPadOutFrame              fifo[kQueueDepth];
     uint32_t                  fifoHead, fifoCount;
+    bool                      beatQueued;           /* a motion heartbeat (0F) is in the fifo: never two */
 
     /* Rumble is not queued: the latest request replaces an unsent one. */
     bool                      rumblePending;
@@ -96,6 +98,8 @@ struct XPadGIPGamepad_IVars {
     gip_t                     gip;
     xpad_state                state;
     bool                      gipStarted;
+    bool                      motionOn;             /* what XPadMotion says (publishMotion) */
+    uint32_t                  motionSeq;
     bool                      stopping, tornDown;
 
     uint16_t                  vid, pid;
@@ -104,7 +108,7 @@ struct XPadGIPGamepad_IVars {
     char                      name[16];             /* "vvvv:pppp": gip.c logs with it */
     char                      serial[64];
 
-    uint64_t                  readFailures, writeErrors, framesDropped, reportErrors;
+    uint64_t                  readFailures, writeErrors, framesDropped, reportErrors, motionErrors;
 };
 
 /* gip_send_fn: gip.c hands its frames to the driver through this. */
@@ -206,7 +210,7 @@ bool XPadGIPGamepad::handleStart(IOService *provider)
     /* Vendor quirk (VID 0x3537): also xone's serial-number request (1E)
      * after the Host Hello; some of this vendor's pads leave GIP shortly
      * after they report ACTIVE unless the host asks for it, as xone does. */
-    gip_init(&ivars->gip, ivars->name, ivars->vid, ivars->pid, ivars->vid == 0x3537 ? GIP_OPT_SERIAL : 0,
+    gip_init(&ivars->gip, ivars->name, ivars->vid, ivars->pid, ivars->vid == 0x3537 ? GIP_OPT_SERIAL | GIP_OPT_MOTION : 0,
              XPadNowMs());
     xpad_state_reset(&ivars->state);
     ivars->gipStarted = true;
@@ -393,6 +397,7 @@ void IMPL(XPadGIPGamepad, ReadComplete)
         result = gip_receive(&ivars->gip, ivars->readMap[index].bytes, (int)length, now, &ivars->state,
                              XPadGIPSend, this);
         if (result & GIP_RX_STATE) publish(completionTimestamp);
+        publishMotion(completionTimestamp);
         break;
     }
     case kIOReturnNoDevice:
@@ -454,6 +459,7 @@ int XPadGIPGamepad::sendFrame(const uint8_t *frame, int length)
     XPadOutFrame *slot;
 
     if (ivars->stopping || !frame || length <= 0 || length > (int)kFrameMax) return 0;
+    if (frame[0] == 0x0F && ivars->beatQueued) return 0;
     if (ivars->fifoCount == kQueueDepth) {
         if (ivars->framesDropped++ < kLogErrors)
             XPadLog("GIP %{public}s: OUT queue full, frame %02x dropped", ivars->name, frame[0]);
@@ -463,6 +469,7 @@ int XPadGIPGamepad::sendFrame(const uint8_t *frame, int length)
     memcpy(slot->bytes, frame, (size_t)length);
     slot->length = (uint8_t)length;
     ivars->fifoCount++;
+    if (frame[0] == 0x0F) ivars->beatQueued = true;
     startWrite();
     return 1;
 }
@@ -483,6 +490,10 @@ void XPadGIPGamepad::startWrite()
             ivars->writeIsRumble = false;
             ivars->fifoHead = (ivars->fifoHead + 1) % kQueueDepth;
             ivars->fifoCount--;
+            if (ivars->writeBytes[0] == 0x0F) {
+                ivars->beatQueued = false;
+                if (!ivars->gip.motion.on) continue;        /* its session closed while it waited */
+            }
         } else if (ivars->rumblePending && gip_up(&ivars->gip)) {
             long now = XPadNowMs();
             int n;
@@ -502,6 +513,8 @@ void XPadGIPGamepad::startWrite()
         if (ret == kIOReturnSuccess) {
             ivars->writeBusy = true;
         } else {
+            if (ivars->writeBytes[0] == 0x0F)
+                gip_motion_sent(&ivars->gip, XPadNowMs(), 0);
             /* That frame is lost; the loop moves on to the next (a rumble
              * frame is sent again from the timer, not from this loop). */
             if (ivars->writeIsRumble) ivars->rumbleResend = true;
@@ -523,6 +536,7 @@ void IMPL(XPadGIPGamepad, WriteComplete)
         if (status == kIOReturnSuccess) ivars->rumbleResends = 0;
         else ivars->rumbleResend = true;
     }
+    if (ivars->writeBytes[0] == 0x0F) gip_motion_sent(&ivars->gip, XPadNowMs(), status == kIOReturnSuccess);
     switch (status) {
     case kIOReturnSuccess:
         ivars->writeErrorsInRow = 0;
@@ -581,6 +595,7 @@ void IMPL(XPadGIPGamepad, TimerFired)
     }
     gip_tick(&ivars->gip, XPadNowMs(), XPadGIPSend, this);
     startWrite();
+    publishMotion(0);               /* a session opened, closed or given up */
     armTimer();
 }
 
@@ -606,6 +621,37 @@ void XPadGIPGamepad::publish(uint64_t timestamp)
     ret = handleReport(timestamp, ivars->xboxReport, XPAD_XBOX_INPUT_LEN, kIOHIDReportTypeInput, 0);
     if (ret != kIOReturnSuccess && ivars->reportErrors++ < kLogErrors)
         XPadLog("GIP %{public}s: handleReport: 0x%x", ivars->name, ret);
+}
+
+/* The app polls this property (xpad_motion.h has its layout). Nothing is
+ * set unless a frame came or a session opened or ended since the last call,
+ * so a pad whose motion was never asked for has no such property. A closed
+ * session is on = 0, not a removal: RemoveProperty does not reach the key
+ * as AppleUserHIDDevice stores it. */
+void XPadGIPGamepad::publishMotion(uint64_t timestamp)
+{
+    gip_motion_t *motion = &ivars->gip.motion;
+    bool on = motion->on != 0;
+    uint8_t bytes[XPAD_MOTION_LEN];
+    OSDictionary *properties;
+    OSData *data;
+    kern_return_t ret = kIOReturnNoMemory;
+    uint64_t start = mach_absolute_time();
+    long us;
+
+    if (on == ivars->motionOn && motion->seq_rx == ivars->motionSeq) return;
+    ivars->motionOn = on;
+    ivars->motionSeq = motion->seq_rx;
+    xpad_motion_put(bytes, on, motion->seq_rx, timestamp ? timestamp : start, motion->raw);
+    properties = OSDictionaryCreate();
+    data = OSData::withBytes(bytes, sizeof bytes);
+    if (properties && data && OSDictionarySetValue(properties, XPAD_MOTION_KEY, data)) ret = SetProperties(properties);
+    OSSafeReleaseNULL(data);
+    OSSafeReleaseNULL(properties);
+    if (ret != kIOReturnSuccess && ivars->motionErrors++ < kLogErrors)
+        XPadLog("GIP %{public}s: " XPAD_MOTION_KEY ": 0x%x", ivars->name, ret);
+    us = (long)((mach_absolute_time() - start) * ivars->timebase.numer / ivars->timebase.denom / 1000);
+    if (us > motion->publish_us) motion->publish_us = us;
 }
 
 OSDictionary *XPadGIPGamepad::newDeviceDescription()
