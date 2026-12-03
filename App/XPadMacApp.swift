@@ -14,6 +14,7 @@ struct XPadMacApp: App {
     @State private var extensionManager = ExtensionManager()
     @State private var controllerMonitor = ControllerMonitor()
     @State private var pollingRateMeter = PollingRateMeter()
+    @State private var motionOutput = MotionOutput()
     @State private var diagnostics = USBDiagnosticsModel()
 
     var body: some Scene {
@@ -21,6 +22,7 @@ struct XPadMacApp: App {
             ContentView(extensionManager: extensionManager,
                         controllerMonitor: controllerMonitor,
                         pollingRateMeter: pollingRateMeter,
+                        motionOutput: motionOutput,
                         diagnostics: diagnostics)
         }
         .defaultSize(width: 1020, height: 700)

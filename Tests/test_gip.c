@@ -1050,7 +1050,7 @@ static void test_fuzz(void)
 {
     static const uint16_t vids[][2] = { { 0x3537, 0x1004 }, { 0x0E6F, 0x02A8 }, { 0x0F0D, 0x0067 },
                                         { 0x24C6, 0x541A }, { 0x045E, 0x0B00 }, { 0x1532, 0x0A00 } };
-    static const uint8_t cmds[] = { 0x01, 0x02, 0x03, 0x04, 0x06, 0x07, 0x20, 0x1E };
+    static const uint8_t cmds[] = { 0x01, 0x02, 0x03, 0x04, 0x06, 0x07, 0x20, 0x1E, 0x10 };
     gip_t g;
     xpad_state st;
     rec r;
@@ -1065,8 +1065,10 @@ static void test_fuzz(void)
 
         if (it % 500 == 0) {
             const uint16_t *v = vids[(it / 500) % (sizeof vids / sizeof vids[0])];
-            gip_init(&g, "fuzz", v[0], v[1], (int)(rnd() % 8), now);
+            gip_init(&g, "fuzz", v[0], v[1], (int)(rnd() % 8) | (it / 500 % 2 ? GIP_OPT_MOTION : 0), now);
             g.reads = 1;
+            g.motion.on = it / 500 % 2;         /* as if the hold had opened a session */
+            g.auth_done = 1;
             xpad_state_reset(&st);
             rec_clear(&r);
         }
@@ -1124,6 +1126,438 @@ static void test_fuzz(void)
     }
 }
 
+/* ---- motion ----------------------------------------------------------------- */
+
+static int motion_beats(const rec *r)
+{
+    int i, n = 0;
+
+    for (i = 0; i < r->n && i < REC_MAX; i++)
+        if (r->f[i][0] == 0x0F) n++;
+    return n;
+}
+
+static void motion_ticks(gip_t *g, rec *r, long from, long to)
+{
+    for (; from <= to; from += 10) gip_tick(g, from, rec_send, r);
+}
+
+/* A pad up at 120 ms whose metadata came in two chunks that split the
+ * record of message 0F, authenticated unless told otherwise. */
+static void motion_pad(gip_t *g, xpad_state *st, rec *r, int opts, int declared, int authenticated)
+{
+    gip_init(g, "pad", 0x3537, 0x1003, opts | GIP_OPT_FAKE_AUTH, 0);
+    g->reads = 1;
+    xpad_state_reset(st);
+    rec_clear(r);
+    RX(g, 100, st, r, 0x02, 0x20, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00);
+    RX(g, 104, st, r, 0x04, 0xF0, 0x01, 0x08, 0x0A, 0x17, 0x00, 0x10, 0x3C, 0x00, 0x17, 0x00,
+       (uint8_t)(declared ? 0x0F : 0x0E));
+    RX(g, 106, st, r, 0x04, 0xB0, 0x01, 0x02, 0x08, 0x3C, 0x00);
+    RX(g, 108, st, r, 0x04, 0xA0, 0x01, 0x00, 0x0A);
+    RX(g, 120, st, r, 0x03, 0x20, 0x00, 0x04, 0x87, 0x00, 0x00, 0x00);
+    CHECK_EQ(g->state, GIP_ACTIVE);
+    g->auth_done = authenticated ? 1 : 0;
+    rec_clear(r);
+}
+
+static void motion_press(gip_t *g, xpad_state *st, rec *r, long now, int down)
+{
+    uint8_t p[14] = { 0 };
+
+    p[1] = down ? 0xC0 : 0x00;                  /* LS and RS */
+    rx_input(g, now, st, r, 1, p, 14);
+}
+
+static void motion_rx(gip_t *g, xpad_state *st, rec *r, long now, int gyro_x)
+{
+    uint8_t f[64] = { 0x10, 0x00, 0x01, 0x3C, 0xE0 };
+
+    f[17] = (uint8_t)gyro_x;
+    f[18] = (uint8_t)((unsigned)gyro_x >> 8);
+    f[25] = 0xD9; f[26] = 0x20;                 /* accel y 8409 */
+    CHECK_EQ(rx_bytes(g, now, st, r, f, 64), 0);        /* nothing to publish */
+}
+
+static void test_motion(void)
+{
+    gip_t g;
+    xpad_state st;
+    rec r;
+    int i;
+
+    TEST("gip motion: nothing is sent without the option, the hold or the metadata");
+    for (i = 0; i < 4; i++) {
+        motion_pad(&g, &st, &r, i == 0 ? 0 : GIP_OPT_MOTION, i != 2, 1);
+        if (i != 1) motion_press(&g, &st, &r, 200, 1);
+        if (i == 3) motion_press(&g, &st, &r, 2100, 0);         /* let go at 1.9 s */
+        motion_ticks(&g, &r, 200, 4000);
+        CHECK_EQ(motion_beats(&r), 0);
+        CHECK_EQ(g.motion.on, 0);
+    }
+
+    TEST("gip motion: a 2 s hold opens the session, heartbeats every 250 ms, another hold closes it");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    CHECK_EQ(g.motion.declared, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2190);
+    CHECK_EQ(motion_beats(&r), 0);
+    motion_ticks(&g, &r, 2200, 2200);
+    EXPECT_FRAME(&r, 0, 0x0F, 0x00, 0x01, 0x02, 0xF2, 0x00);
+    motion_ticks(&g, &r, 2210, 3200);
+    CHECK_EQ(motion_beats(&r), 5);              /* 2200, 2450 .. 3200 */
+    EXPECT_FRAME(&r, 1, 0x0F, 0x00, 0x02, 0x02, 0xF2, 0x00);
+    motion_rx(&g, &st, &r, 3200, -100);
+    motion_rx(&g, &st, &r, 3210, -200);
+    CHECK_EQ(g.motion.frames, 2);
+    CHECK_EQ(g.motion.seq_rx, 2);
+    CHECK_EQ(g.motion.raw[0], 0xE0);            /* the payload of the latest, whole */
+    CHECK_EQ(g.motion.raw[13], 0x38);
+    CHECK_EQ(g.motion.raw[14], 0xFF);
+    CHECK_EQ(g.motion.raw[22], 0x20);
+    CHECK(st.buttons == (XPAD_BTN_LS | XPAD_BTN_RS));
+    motion_press(&g, &st, &r, 3300, 0);
+    motion_press(&g, &st, &r, 3400, 1);
+    motion_ticks(&g, &r, 3400, 5400);
+    CHECK_EQ(g.motion.on, 0);
+    CHECK_EQ(g.motion.stopped, 0);
+    rec_clear(&r);
+    motion_ticks(&g, &r, 5410, 8000);
+    CHECK_EQ(motion_beats(&r), 0);
+
+    motion_press(&g, &st, &r, 8100, 0);
+    motion_press(&g, &st, &r, 8200, 1);
+    motion_ticks(&g, &r, 8200, 10200);
+    CHECK_EQ(g.motion.on, 1);
+    motion_rx(&g, &st, &r, 10210, 5);
+    CHECK_EQ(g.motion.frames, 1);
+    CHECK_EQ(g.motion.seq_rx, 3);               /* goes on from the first session */
+
+    TEST("gip motion: no frames in 5 s close it, another hold opens it again");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 7190);
+    CHECK_EQ(g.motion.on, 1);
+    motion_ticks(&g, &r, 7200, 7200);
+    CHECK_EQ(g.motion.on, 0);
+    motion_press(&g, &st, &r, 7300, 0);
+    rec_clear(&r);
+    motion_ticks(&g, &r, 7300, 10000);
+    CHECK_EQ(motion_beats(&r), 0);              /* not by itself */
+    motion_press(&g, &st, &r, 10000, 1);
+    motion_ticks(&g, &r, 10000, 12000);
+    CHECK_EQ(g.motion.on, 1);
+    CHECK_EQ(motion_beats(&r), 1);
+
+    TEST("gip motion: the next heartbeat is the retry; after 4 failures in a row there are no more");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    r.fail = 1;                                 /* not queued: no failure of the pad's */
+    motion_ticks(&g, &r, 200, 4000);
+    r.fail = 0;
+    CHECK_EQ(motion_beats(&r), 8);              /* 2200, 2450 .. 3950 */
+    for (i = 0; i < 3; i++) gip_motion_sent(&g, 4000, 0);
+    gip_motion_sent(&g, 4000, 1);
+    for (i = 0; i < 3; i++) gip_motion_sent(&g, 4000, 0);
+    motion_ticks(&g, &r, 4010, 4200);
+    CHECK_EQ(motion_beats(&r), 9);
+    gip_motion_sent(&g, 4200, 0);
+    motion_ticks(&g, &r, 4210, 5000);
+    CHECK_EQ(motion_beats(&r), 9);
+    CHECK_EQ(g.motion.on, 1);                   /* until the frames end, or the pad's Hello resumes it */
+    motion_ticks(&g, &r, 5010, 7200);
+    CHECK_EQ(g.motion.on, 0);
+    gip_motion_sent(&g, 7200, 0);
+    motion_press(&g, &st, &r, 7300, 0);
+    motion_press(&g, &st, &r, 7400, 1);
+    motion_ticks(&g, &r, 7400, 9400);
+    CHECK_EQ(motion_beats(&r), 10);
+}
+
+/* The pad announces itself again at t and is up again at t + 20 (as in
+ * motion_pad), but not authenticated yet. */
+static void motion_reannounce(gip_t *g, xpad_state *st, rec *r, long t, int declared)
+{
+    RX(g, t, st, r, 0x02, 0x20, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00);
+    RX(g, t + 8, st, r, 0x04, 0x20, 0x01, 0x0A, 0x17, 0x00, 0x10, 0x3C, 0x00, 0x17, 0x00,
+       (uint8_t)(declared ? 0x0F : 0x0E), 0x3C, 0x00);
+    RX(g, t + 20, st, r, 0x03, 0x20, 0x00, 0x04, 0x87, 0x00, 0x00, 0x00);
+    CHECK_EQ(g->state, GIP_ACTIVE);
+    rec_clear(r);
+}
+
+static int host_hellos(const rec *r)
+{
+    int i, n = 0;
+
+    for (i = 0; i < r->n && i < REC_MAX; i++)
+        if (r->f[i][0] == 0x06 && r->f[i][1] == 0x30 && r->f[i][3] == 0x3A && r->f[i][5] == 0x41) n++;
+    return n;
+}
+
+/* Through the dock the handshake failed and nothing tried it again. */
+static void test_motion_unauthenticated(void)
+{
+    gip_t g;
+    xpad_state st;
+    rec r;
+    int i;
+
+    TEST("gip motion: a pad that is not authenticated is asked all the same, and stays open if it answers");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 0);
+    g.opts &= ~GIP_OPT_FAKE_AUTH;
+    motion_press(&g, &st, &r, 200, 1);
+    for (i = 200; i <= 12000; i += 10) {
+        gip_tick(&g, i, rec_send, &r);
+        if (g.motion.on) motion_rx(&g, &st, &r, i, 1);
+    }
+    CHECK_EQ(g.motion.on, 1);
+    CHECK_EQ(host_hellos(&r), 0);
+    motion_ticks(&g, &r, 12010, 18000);         /* frames came and ended: just closed */
+    CHECK_EQ(g.motion.on, 0);
+    CHECK_EQ(g.motion.retry, 0);
+    CHECK_EQ(host_hellos(&r), 0);
+
+    for (i = 0; i < 5; i++) {
+        TEST("gip motion: without frames, 3 handshakes; success opens, a hold changes nothing, a Hello resumes");
+        motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 0);
+        g.opts &= ~GIP_OPT_FAKE_AUTH;
+        motion_press(&g, &st, &r, 200, 1);
+        motion_ticks(&g, &r, 200, 7190);
+        CHECK_EQ(g.motion.on, 1);
+        CHECK_EQ(host_hellos(&r), 0);
+        if (i == 4) g.motion.fails = 4;         /* the heartbeats never left */
+        motion_ticks(&g, &r, 7200, 7220);
+        CHECK_EQ(g.motion.on, 0);
+        CHECK_EQ(host_hellos(&r), i == 4 ? 0 : 1);
+        motion_press(&g, &st, &r, 7230, 0);
+        rec_clear(&r);
+        if (i == 0) {                           /* no answer, ever */
+            motion_ticks(&g, &r, 7230, 20000);
+            CHECK_EQ(host_hellos(&r), 2);
+            CHECK_EQ(g.motion.retry, 0);
+            CHECK_EQ(g.motion.on, 0);
+            CHECK_EQ(g.state, GIP_ACTIVE);
+            CHECK_EQ(motion_beats(&r), 0);
+        } else if (i == 1) {                    /* the second one succeeds */
+            motion_ticks(&g, &r, 7230, 9690);
+            CHECK_EQ(host_hellos(&r), 0);       /* half a second after the failure, not at once */
+            motion_ticks(&g, &r, 9700, 9710);
+            CHECK_EQ(host_hellos(&r), 1);
+            gip_auth_end(&g.auth, GIP_AUTH_DONE, NULL);
+            g.auth_done++;
+            motion_ticks(&g, &r, 9720, 9720);
+            CHECK_EQ(g.motion.on, 1);
+            CHECK_EQ(g.motion.retry, 0);
+            CHECK_EQ(motion_beats(&r), 1);
+            motion_ticks(&g, &r, 9730, 20000);  /* authenticated and silent: closed for good */
+            CHECK_EQ(g.motion.on, 0);
+            CHECK_EQ(host_hellos(&r), 1);
+        } else if (i == 2) {
+            motion_press(&g, &st, &r, 7240, 1);
+            motion_ticks(&g, &r, 7240, 20000);
+            CHECK_EQ(host_hellos(&r), 2);       /* another hold does not stop it */
+            CHECK_EQ(g.motion.retry, 0);
+        } else if (i == 3) {
+            motion_reannounce(&g, &st, &r, 7300, 1);
+            CHECK_EQ(g.motion.retry, 0);
+            CHECK_EQ(g.motion.resume, 1);
+            gip_auth_end(&g.auth, GIP_AUTH_DONE, NULL);
+            g.auth_done++;
+            motion_ticks(&g, &r, 7400, 7400);
+            CHECK_EQ(g.motion.on, 1);
+        } else {
+            motion_ticks(&g, &r, 7230, 20000);
+            CHECK_EQ(host_hellos(&r), 0);
+        }
+    }
+
+    TEST("gip motion: a hold while the handshake runs waits for it");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 0);
+    g.opts &= ~GIP_OPT_FAKE_AUTH;
+    g.auth.state = GIP_AUTH_RUNNING;
+    g.auth.t_step = 1000;
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2300);
+    CHECK_EQ(g.motion.on, 0);
+    CHECK_EQ(g.motion.wait, 1);
+    CHECK_EQ(motion_beats(&r), 0);
+    gip_auth_end(&g.auth, GIP_AUTH_DONE, NULL);
+    g.auth_done++;
+    motion_ticks(&g, &r, 2310, 2310);
+    CHECK_EQ(g.motion.on, 1);
+
+    TEST("gip motion: that handshake fails: motion is asked for before any other handshake");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 0);
+    g.opts &= ~GIP_OPT_FAKE_AUTH;
+    g.auth.state = GIP_AUTH_RUNNING;
+    g.auth.t_start = g.auth.t_step = 1000;
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2990);
+    CHECK_EQ(motion_beats(&r), 0);
+    motion_ticks(&g, &r, 3000, 3300);
+    CHECK_EQ(g.motion.on, 1);
+    CHECK_EQ(motion_beats(&r), 2);
+    CHECK_EQ(host_hellos(&r), 0);
+
+    TEST("gip motion: frames came without authentication: a re-announce resumes them, authenticated or not");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 0);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2300);
+    motion_press(&g, &st, &r, 2310, 0);
+    motion_rx(&g, &st, &r, 2320, 1);
+    motion_reannounce(&g, &st, &r, 3000, 1);
+    g.auth.state = GIP_AUTH_RUNNING;
+    g.auth.t_start = g.auth.t_step = 3020;
+    motion_ticks(&g, &r, 3030, 5010);
+    CHECK_EQ(g.motion.on, 0);
+    motion_ticks(&g, &r, 5020, 5030);
+    CHECK_EQ(g.motion.on, 1);
+
+    TEST("gip auth: a pad that answered and went silent gets 2 new Host Hellos, then the plain complete");
+    motion_pad(&g, &st, &r, 0, 1, 0);
+    g.opts &= ~GIP_OPT_FAKE_AUTH;
+    g.auth.state = GIP_AUTH_RUNNING;
+    g.auth.t_start = 1000;
+    for (i = 0; i < 3; i++) {
+        g.auth.t_step = 1100 + 2100 * i;        /* its acknowledgement */
+        motion_ticks(&g, &r, g.auth.t_step, g.auth.t_step + 1990);
+        CHECK_EQ(g.auth.state, GIP_AUTH_RUNNING);
+        CHECK_EQ(g.auth_fallbacks, 0);
+        motion_ticks(&g, &r, g.auth.t_step + 2000, g.auth.t_step + 2000);
+        CHECK_EQ(host_hellos(&r), i < 2 ? i + 1 : 2);
+    }
+    CHECK_EQ(g.auth_fallbacks, 1);
+}
+
+static void test_motion_resume(void)
+{
+    gip_t g;
+    xpad_state st;
+    rec r;
+    long t;
+    int i;
+
+    TEST("gip motion: a re-announce resumes an open session once authenticated again, 3 times in a row");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2300);
+    motion_press(&g, &st, &r, 2310, 0);
+    CHECK_EQ(g.motion.on, 1);
+    for (i = 1; i <= 4; i++) {
+        t = 3000L * i;
+        motion_rx(&g, &st, &r, t - 10, 1);
+        motion_reannounce(&g, &st, &r, t, 1);
+        CHECK_EQ(g.motion.on, 0);
+        motion_ticks(&g, &r, t + 30, t + 1500);
+        CHECK_EQ(motion_beats(&r), 0);          /* nothing before it is authenticated */
+        g.auth_done++;
+        motion_ticks(&g, &r, t + 1510, t + 1510);
+        CHECK_EQ(g.motion.on, i <= 3);
+        CHECK_EQ(motion_beats(&r), i <= 3);
+        CHECK_EQ(g.motion.stopped, i > 3);
+    }
+    motion_press(&g, &st, &r, 14000, 1);
+    motion_ticks(&g, &r, 14000, 17000);
+    CHECK_EQ(motion_beats(&r), 0);
+
+    TEST("gip motion: no resume without authentication in 10 s, the metadata, or an open session");
+    for (i = 0; i < 4; i++) {
+        motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+        if (i != 2) {
+            motion_press(&g, &st, &r, 200, 1);
+            motion_ticks(&g, &r, 200, 2300);
+            motion_press(&g, &st, &r, 2310, 0);
+        }
+        motion_reannounce(&g, &st, &r, 3000, i != 1);
+        if (i) g.auth_done++;
+        if (i == 3) {                           /* closed by hand before it resumed */
+            g.auth_done--;
+            motion_press(&g, &st, &r, 3100, 1);
+            motion_ticks(&g, &r, 3100, 5200);
+            g.auth_done++;
+        }
+        motion_ticks(&g, &r, 5210, 13100);
+        CHECK_EQ(motion_beats(&r), 0);
+        CHECK_EQ(g.motion.on, 0);
+        CHECK_EQ(g.motion.stopped, 0);
+    }
+
+    TEST("gip motion: restarts over a minute of motion apart, or before a new hold, do not add up");
+    for (i = 0; i < 2; i++) {
+        long step = i ? 5000 : 70000, n;
+
+        motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+        motion_press(&g, &st, &r, 200, 1);
+        motion_ticks(&g, &r, 200, 2300);
+        motion_press(&g, &st, &r, 2310, 0);
+        for (n = 1; n <= 6; n++) {
+            for (t = 3000 + step * (n - 1); t < 3000 + step * n; t += 20) {
+                gip_tick(&g, t, rec_send, &r);
+                if (g.motion.on) motion_rx(&g, &st, &r, t, 1);
+            }
+            motion_reannounce(&g, &st, &r, t, 1);
+            g.auth_done++;
+            motion_ticks(&g, &r, t + 30, t + 40);
+            CHECK_EQ(g.motion.on, 1);
+            if (i && n % 3 == 0) {              /* closed and opened by hand */
+                motion_press(&g, &st, &r, t + 50, 1);
+                motion_ticks(&g, &r, t + 50, t + 2050);
+                CHECK_EQ(g.motion.on, 0);
+                motion_press(&g, &st, &r, t + 2060, 0);
+                motion_press(&g, &st, &r, t + 2070, 1);
+                motion_ticks(&g, &r, t + 2070, t + 4070);
+                CHECK_EQ(g.motion.on, 1);
+                motion_press(&g, &st, &r, t + 4080, 0);
+            }
+        }
+    }
+
+    TEST("gip motion: a Hello repeated before authentication is one restart, and its 10 s go on");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_ticks(&g, &r, 200, 2300);
+    motion_press(&g, &st, &r, 2310, 0);
+    for (t = 3000; t < 8000; t += 600) {
+        motion_reannounce(&g, &st, &r, t, 1);
+        motion_ticks(&g, &r, t + 30, t + 590);
+    }
+    CHECK_EQ(g.motion.resumes, 1);
+    CHECK_EQ(g.motion.resume, 1);
+    gip_motion_sent(&g, t, 0);                  /* a heartbeat of the old session: too late to matter */
+    CHECK_EQ(g.motion.fails, 0);
+    motion_ticks(&g, &r, t, 12990);
+    CHECK_EQ(g.motion.resume, 1);
+    motion_ticks(&g, &r, 13000, 13000);
+    CHECK_EQ(g.motion.resume, 0);
+    CHECK_EQ(motion_beats(&r), 0);
+    g.auth_done++;                              /* late: a hold still opens it */
+    motion_press(&g, &st, &r, 13100, 1);
+    motion_ticks(&g, &r, 13100, 15100);
+    CHECK_EQ(g.motion.on, 1);
+
+    TEST("gip motion: a hold from before a re-announce does not count");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    motion_reannounce(&g, &st, &r, 300, 1);
+    g.auth_done++;
+    motion_ticks(&g, &r, 330, 4000);
+    CHECK_EQ(g.motion.on, 0);
+    CHECK_EQ(motion_beats(&r), 0);
+
+    TEST("gip motion: the log has a rate line every 30 s, no more");
+    motion_pad(&g, &st, &r, GIP_OPT_MOTION, 1, 1);
+    motion_press(&g, &st, &r, 200, 1);
+    test_log_clear();
+    for (t = 200; t <= 64200; t += 10) {
+        gip_tick(&g, t, rec_send, &r);
+        if (t % 20 == 0 && g.motion.on) motion_rx(&g, &st, &r, t, 1);
+    }
+    CHECK_EQ(g.motion.on, 1);
+    CHECK_EQ(test_log_total(), 3);              /* opened, two rates */
+    CHECK(test_log_find(0, "motion: 1500 frames in 30000 ms") >= 0);
+}
+
 int main(int argc, char **argv)
 {
     const char *research = argc > 1 ? argv[1] : "../docs/research";
@@ -1140,6 +1574,9 @@ int main(int argc, char **argv)
     test_several_frames();
     test_rumble();
     test_names();
+    test_motion();
+    test_motion_resume();
+    test_motion_unauthenticated();
     test_fuzz();
     return test_done("gip");
 }

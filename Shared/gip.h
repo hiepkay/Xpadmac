@@ -37,6 +37,7 @@
 
 #include "xpad.h"
 #include "gip_auth.h"
+#include "xpad_motion.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -53,12 +54,53 @@ enum { GIP_WAIT_HELLO, GIP_WAIT_UP, GIP_ACTIVE, GIP_SILENT };
 #define GIP_OPT_FAKE_AUTH 16    /* never authenticate: "security complete" at once, GameSir pads too */
 #define GIP_OPT_SERIAL    32    /* ask for the serial number (1E 20 SS 01 04) after security, as xone does */
 
+/* GameSir G7 Pro: keep the motion the pad sends on its vendor message 0x10
+ * while the host keeps a session open with 0F 00 SS 02 F2 00 every 250 ms.
+ * Nothing is sent until both stick buttons are held for 2 s (again: it
+ * stops) and its metadata declares both 60-byte messages. A pad that could
+ * not be authenticated (a G7 Pro through its dock, 3537:1004: an answer came
+ * damaged or not at all) is asked for motion all the same; if it sends none
+ * in 5 s, the handshake is tried again, up to 3 times, and motion opened
+ * once it succeeds. Until then (some 15 s) another hold changes nothing. A session that is open when the pad announces itself again is
+ * opened again once the pad is authenticated again (or could not be, if it
+ * was not before and sent motion). The 4th time with less
+ * than a minute of motion in between ends it until the pad is plugged in
+ * again; any other failure only closes it (another hold opens it). Reports
+ * to the Mac do not change. */
+#define GIP_OPT_MOTION    64
+
 /* gip_receive's result. */
 #define GIP_RX_STATE 1          /* *st changed: publish it */
 #define GIP_RX_INPUT 2          /* the pad sent input or its Guide button */
 
 /* Sends p[0..len) to the pad (OUT endpoint, in order); returns 1 if queued. */
 typedef int (*gip_send_fn)(void *ctx, const uint8_t *p, int len);
+
+#define GIP_META_MAX 512
+
+typedef struct {
+    uint8_t meta[GIP_META_MAX]; /* the identification reply, reassembled */
+    int meta_len;
+    int declared;               /* it lists both vendor messages */
+    int on;                     /* a session is open: heartbeats go out */
+    int stopped;                /* the pad kept starting over: never again until it is plugged in again */
+    int wait;                   /* a hold came while a handshake ran: opens when that ends */
+    int retry;                  /* not authenticated and no frames came: 1 + the handshakes started since */
+    int bare;                   /* resume: frames came without authentication before */
+    int resume;                 /* it was open when the pad announced itself again: opens by itself */
+    int resumes;                /* how many times that happened in a row */
+    int fails;                  /* heartbeats the driver could not send, in a row */
+    unsigned long auth_base;    /* gip_t's auth_done when the pad was last asked to identify itself */
+    int combo;                  /* both stick buttons are down */
+    int combo_done;             /* this hold has been acted on */
+    uint8_t seq;                /* 0F: never 0 */
+    long t_combo, t_on, t_beat, t_rx, t_log, t_resume;
+    unsigned long frames;       /* since the session opened */
+    long n;                     /* since the last log line */
+    long publish_us;            /* for that line: the driver's slowest hand-over since the last one */
+    uint32_t seq_rx;            /* frames since gip_init: goes on when a session opens again */
+    uint8_t raw[XPAD_MOTION_RAW];       /* the latest one's payload */
+} gip_motion_t;
 
 typedef struct {
     const char *name;           /* for the log */
@@ -84,8 +126,10 @@ typedef struct {
     uint8_t auth_in[GIP_AUTH_IN_MAX];
     long auth_in_total;
     int auth_in_on;             /* a chunked message from the pad is coming in */
+    int auth_again;             /* handshakes started over since the last identification, by gip_tick */
     int auth_skip;              /* given up since the last identification: bring-ups send "complete" */
     unsigned long auth_done, auth_fallbacks;
+    gip_motion_t motion;
 } gip_t;
 
 /* `now` is a monotonic time in milliseconds everywhere below. */
@@ -101,6 +145,9 @@ int  gip_receive(gip_t *g, const uint8_t *buf, int len, long now, xpad_state *st
 void gip_tick(gip_t *g, long now, gip_send_fn send, void *ctx);
 
 int  gip_up(const gip_t *g);
+
+/* How sending a motion heartbeat (0F, GIP_OPT_MOTION) ended: from the driver. */
+void gip_motion_sent(gip_t *g, long now, int ok);
 
 /* A rumble frame (13 bytes: 09 00 SS 09 00 0F LT RT strong weak FF 00 FF)
  * for *r, with the next sequence number. Returns its length, or 0. */

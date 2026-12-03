@@ -39,9 +39,10 @@ XPadMac gồm ba phần:
   - **`XPadHIDGamepad`** nhận GameSir `3537:1022` (interface 0) và dịch nó. Mỗi báo cáo HID 9 byte của GameSir được giải mã (`Shared/xpad_gamesir.c`) rồi đóng lại thành báo cáo Xbox số 1, dài 17 byte. Lệnh rung (báo cáo ra số 3) thành báo cáo rung 4 byte của GameSir.
   - **`XPadGIPDevice`** làm việc ở cấp thiết bị USB, giống `XboxUSBDevice` của Apple. Nó đọc configuration descriptor; nếu có interface GIP (`FF/47/D0`) thì đặt configuration để các interface hiện ra, nếu không có thì từ chối thiết bị (ví dụ tay cầm Xbox 360/XInput).
   - **`XPadGIPGamepad`** là máy chủ GIP trên interface 0 (`FF/47/D0`). Nó lo khởi động tay cầm, ack, ghép frame bị chia nhỏ và keep-alive; máy trạng thái lấy từ AnyPad, nằm trong `Shared/gip.c`. Nó đọc input `0x20` với độ chính xác đầy đủ (cần analog 16 bit, cò 10 bit), nút Guide và nút Share (bố cục Series), và gửi lệnh rung GIP cho cả 4 motor: hai motor chính và hai motor ở cò.
-- **XPadMac.app**: ứng dụng SwiftUI có ba mục.
+- **XPadMac.app**: ứng dụng SwiftUI, gồm các mục chính:
   - **Trình điều khiển**: cài, gỡ và xem trạng thái driver.
   - **Tay cầm**: những tay cầm GameController đang thấy, xem trực tiếp, nút **Thử rung**.
+  - **Cảm biến chuyển động**: gửi gyro và gia tốc của GameSir G7 Pro (cáp, `3537:1003`; qua dock hoặc receiver `3537:1004` đang thử, chưa xác nhận) tới giả lập như Eden qua DSU (`127.0.0.1:26760`, mặc định tắt). Giữ L3 + R3 hơn 2 giây để bật hoặc tắt cảm biến. Chiều yaw và tỉ lệ gyro chưa được đo.
   - **Chẩn đoán USB**: thiết bị USB của GameSir và Microsoft, và driver nào đang nhận từng thiết bị.
 - **xpadctl**: công cụ dòng lệnh để chẩn đoán (`doctor`, `hid`, `rumble-probe`, `gc`, `gip`).
 

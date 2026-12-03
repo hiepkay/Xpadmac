@@ -57,8 +57,20 @@
 #define T_REANNOUNCE    500     /* ms between two bring-ups for a pad that announces again */
 #define T_KEEPALIVE   20000
 #define T_AUTH_STEP    2000     /* ms without a word on the handshake: give it up, "complete" as before */
+#define AUTH_AGAIN        2     /* handshakes started over when a pad that had answered goes silent */
+#define T_AUTH_PAUSE    500     /* ms between giving one up and motion_retry's next: for late answers */
 #define PKT_MAX          58     /* payload bytes in one frame (xone's GIP_PKT_MAX_LENGTH) */
 #define CHUNKS_PER_ACK    5     /* chunks sent for one acknowledgement (GIP_PKT_COALESCE_COUNT) */
+#define T_MOTION_HOLD  2000     /* ms both stick buttons are held to open or close a motion session */
+#define T_MOTION_BEAT   250     /* ms between two heartbeats of it */
+#define T_MOTION_SILENT 5000    /* ms without a motion frame: the session is closed */
+#define T_MOTION_RESUME 10000   /* ms for a pad that announced itself again to be authenticated again */
+#define T_MOTION_LOG   30000
+#define T_MOTION_GOOD 60000     /* ms a session lasted: earlier restarts no longer count */
+#define MOTION_RESUMES    3     /* times in a row a session is opened again by itself */
+#define MOTION_AUTHS      3     /* handshakes tried for one hold, after motion without one brought nothing */
+#define MOTION_FAILS      4     /* heartbeats failed in a row: no more of them (the driver clears a
+                                   halted OUT pipe 8 times in a row, and all other frames need it) */
 #define LOG_ACKS         20     /* acknowledgements logged, then only counted */
 #define LOG_INPUTS        5
 #define LOG_OTHER        50
@@ -276,7 +288,8 @@ static void auth_reset(gip_t *g)
 /* Given up: the plain "complete", and the pad gets a whole T_UP from it to
  * come up before a bring-up again, which then sends the plain "complete"
  * at once (auth_skip) until the pad identifies itself again: a pad that
- * passes with fake authentication is not handed a new Host Hello after it. */
+ * passes with fake authentication is not handed a new Host Hello after it
+ * (but for motion_retry, after a hold that brought no motion). */
 static void auth_fallback(gip_t *g, long now, gip_send_fn send, void *ctx)
 {
     xpad_log("gip %s +%ld auth given up (%s): security complete as without it", g->name, now - g->t_open,
@@ -459,7 +472,10 @@ static void identify(gip_t *g, long now, gip_send_fn send, void *ctx, const char
     tx(g, "identify", p, (int)sizeof p, now, send, ctx);
     if (g->auth.state == GIP_AUTH_RUNNING) gip_auth_end(&g->auth, GIP_AUTH_IDLE, NULL);   /* starts over */
     auth_reset(g);
+    g->auth_again = 0;
     g->auth_skip = 0;                   /* a new start: the handshake is tried again */
+    g->motion.declared = 0;
+    g->motion.auth_base = g->auth_done;
     g->bursts = 0;
     g->t_burst = now;
     set_state(g, GIP_WAIT_UP, now, why);
@@ -536,6 +552,201 @@ static int input(gip_t *g, const uint8_t *p, int n, long now, xpad_state *st)
     return 1;
 }
 
+/* ---- motion (GIP_OPT_MOTION) ---------------------------------------------------- */
+
+static void motion_meta(gip_t *g, uint8_t flags, const uint8_t *p, int n, long second)
+{
+    /* A message record: its length (0x17), the message, its size (0x3C). */
+    static const uint8_t in[] = { 0x17, 0x00, 0x10, 0x3C, 0x00 }, out[] = { 0x17, 0x00, 0x0F, 0x3C, 0x00 };
+    gip_motion_t *m = &g->motion;
+    long off = (flags & 0x80) && !(flags & 0x40) ? second : 0;
+    int i, has_in = 0, has_out = 0;
+
+    if (!(g->opts & GIP_OPT_MOTION) || !(flags & 0x20)) return;
+    if (off == 0) {
+        memset(m->meta, 0, sizeof m->meta);
+        m->meta_len = 0;
+        m->declared = 0;
+    }
+    if (n > 0 && off >= 0 && off + n <= GIP_META_MAX) {
+        memcpy(m->meta + off, p, (size_t)n);
+        if (off + n > m->meta_len) m->meta_len = (int)off + n;
+    }
+    if ((flags & 0x80) && (n != 0 || (flags & 0x40))) return;       /* more to come */
+    for (i = 0; i + (int)sizeof in <= m->meta_len; i++) {
+        if (!memcmp(m->meta + i, in, sizeof in)) has_in = 1;
+        if (!memcmp(m->meta + i, out, sizeof out)) has_out = 1;
+    }
+    m->declared = has_in && has_out;
+}
+
+/* Since it last identified itself. */
+static int motion_authed(const gip_t *g)
+{
+    return g->auth_done > g->motion.auth_base;
+}
+
+/* Authenticated, and its metadata read, since it last identified itself. */
+static int motion_allowed(const gip_t *g)
+{
+    const gip_motion_t *m = &g->motion;
+
+    return !m->stopped && m->declared && motion_authed(g) && g->auth.state != GIP_AUTH_RUNNING;
+}
+
+static void motion_open(gip_t *g, long now, const char *why)
+{
+    gip_motion_t *m = &g->motion;
+
+    m->on = 1;
+    m->resume = m->retry = m->wait = m->bare = 0;
+    m->frames = 0;
+    m->n = 0;
+    m->publish_us = 0;
+    m->fails = 0;
+    m->t_on = m->t_rx = m->t_log = now;
+    m->t_beat = now - T_MOTION_BEAT;
+    xpad_log("gip %s +%ld motion: opened %s", g->name, now - g->t_open, why);
+}
+
+void gip_motion_sent(gip_t *g, long now, int ok)
+{
+    gip_motion_t *m = &g->motion;
+
+    if (!m->on) return;                 /* left over from a session that is closed */
+    if (ok) m->fails = 0;
+    else if (++m->fails == MOTION_FAILS)
+        xpad_log("gip %s +%ld motion: %d heartbeats failed in a row, no more of them", g->name, now - g->t_open,
+                 m->fails);
+}
+
+/* The pad announced itself again while up: its session is gone. */
+static void motion_restarted(gip_t *g, long now)
+{
+    gip_motion_t *m = &g->motion;
+
+    m->combo_done = 1;          /* a hold does not carry over */
+    if (!m->on && !m->retry && !m->wait) return;    /* resume set: the same restart, t_resume its first Hello's */
+    m->bare = m->on && m->frames && !motion_authed(g);
+    m->on = m->retry = m->wait = 0;
+    if (m->resumes >= MOTION_RESUMES) {
+        m->stopped = 1;
+        xpad_log("gip %s +%ld motion: stopped (the pad started over too often), not again until replugged", g->name,
+                 now - g->t_open);
+        return;
+    }
+    m->resume = 1;
+    m->resumes++;
+    m->t_resume = now;
+    xpad_log("gip %s +%ld motion: closed, the pad started over (%d of %d)", g->name, now - g->t_open, m->resumes,
+             MOTION_RESUMES);
+}
+
+static void motion_buttons(gip_motion_t *m, uint32_t buttons, long now)
+{
+    int down = (buttons & XPAD_BTN_LS) && (buttons & XPAD_BTN_RS);
+
+    if (down && !m->combo) {
+        m->t_combo = now;
+        m->combo_done = 0;
+    }
+    m->combo = down;
+}
+
+/* Motion was asked for without authentication and none came: the handshake
+ * again (gip_tick and auth_message end it), and motion once it succeeds. */
+static void motion_retry(gip_t *g, long now, gip_send_fn send, void *ctx)
+{
+    gip_motion_t *m = &g->motion;
+
+    if (motion_allowed(g)) {
+        motion_open(g, now, "once authenticated");
+    } else if (g->auth.state != GIP_AUTH_RUNNING && now - g->t_burst >= T_AUTH_PAUSE) {     /* auth_fallback's */
+        if (!uses_auth(g) || m->retry > MOTION_AUTHS) {
+            m->retry = 0;
+            xpad_log("gip %s +%ld motion: not opened, the pad is not authenticated", g->name, now - g->t_open);
+            return;
+        }
+        xpad_log("gip %s +%ld motion: authentication again, %d of %d", g->name, now - g->t_open, m->retry,
+                 MOTION_AUTHS);
+        m->retry++;
+        auth_begin(g, now, send, ctx);
+    }
+}
+
+static void motion_tick(gip_t *g, long now, gip_send_fn send, void *ctx)
+{
+    gip_motion_t *m = &g->motion;
+
+    if (!(g->opts & GIP_OPT_MOTION)) return;
+    if (m->combo && !m->combo_done && now - m->t_combo >= T_MOTION_HOLD) {
+        m->combo_done = 1;
+        if (m->wait || m->retry || (m->on && !m->frames && !motion_authed(g))) {
+            xpad_log("gip %s +%ld motion: still trying to open, the hold changes nothing", g->name, now - g->t_open);
+        } else if (m->on || m->resume) {
+            m->on = m->resume = 0;
+            xpad_log("gip %s +%ld motion: closed by LS+RS, %lu frames", g->name, now - g->t_open, m->frames);
+        } else if (m->stopped || !m->declared) {
+            xpad_log("gip %s +%ld motion: not opened (stopped %d, declared %d, authenticated %d)", g->name,
+                     now - g->t_open, m->stopped, m->declared, motion_authed(g));
+        } else {
+            m->resumes = 0;
+            m->wait = 1;
+        }
+    }
+    if (m->wait && g->auth.state != GIP_AUTH_RUNNING)
+        motion_open(g, now, motion_authed(g) ? "by LS+RS" : "by LS+RS, not authenticated");
+    if (m->retry) motion_retry(g, now, send, ctx);
+    if (m->resume) {
+        if (now - m->t_resume >= T_MOTION_RESUME) {
+            m->resume = 0;
+            xpad_log("gip %s +%ld motion: not opened again in %d ms (declared %d, authenticated %d)", g->name,
+                     now - g->t_open, T_MOTION_RESUME, m->declared, motion_authed(g));
+        } else if (motion_allowed(g)) {
+            motion_open(g, now, "again");
+        } else if (m->bare && m->declared && g->auth.state != GIP_AUTH_RUNNING) {
+            motion_open(g, now, "again, not authenticated");
+        }
+    }
+    if (!m->on) return;
+    if (now - m->t_rx >= T_MOTION_SILENT) {
+        m->on = 0;
+        xpad_log("gip %s +%ld motion: closed (%s in %d ms)", g->name, now - g->t_open,
+                 m->frames ? "no more frames" : "no frames", T_MOTION_SILENT);
+        /* Not if the heartbeats did not even reach it. */
+        if (!m->frames && !motion_authed(g) && m->fails < MOTION_FAILS) m->retry = 1;
+        return;
+    }
+    if (now - m->t_on >= T_MOTION_GOOD) m->resumes = 0;
+    if (m->fails < MOTION_FAILS && now - m->t_beat >= T_MOTION_BEAT) {
+        uint8_t b[] = { 0x0F, 0x00, 0, 0x02, 0xF2, 0x00 };
+
+        b[2] = next_seq(&m->seq);
+        m->t_beat = now;
+        (void)send(ctx, b, (int)sizeof b);      /* not queued: the next one is the retry */
+    }
+    if (now - m->t_log >= T_MOTION_LOG) {
+        xpad_log("gip %s +%ld motion: %ld frames in %ld ms, handed over in at most %ld us", g->name, now - g->t_open,
+                 m->n, now - m->t_log, m->publish_us);
+        m->n = 0;
+        m->publish_us = 0;
+        m->t_log = now;
+    }
+}
+
+/* Message 0x10, 60 bytes, first byte E0 (its layout: xpad_motion.h). */
+static void motion_frame(gip_t *g, const uint8_t *p, int n, long now)
+{
+    gip_motion_t *m = &g->motion;
+
+    if (n != XPAD_MOTION_RAW || p[0] != 0xE0) return;
+    memcpy(m->raw, p, XPAD_MOTION_RAW);
+    m->seq_rx++;
+    m->frames++;
+    m->n++;
+    m->t_rx = now;
+}
+
 /* The acknowledgement: 01 20 SS 09 | 00 CC FF Rl Rh 00 00 Ml Mh, SS the
  * frame's sequence number, CC its command, FF its system flag, R the bytes
  * received so far and M those still to come (SDL, xone). */
@@ -576,6 +787,7 @@ static void hello(gip_t *g, const uint8_t *p, int n, long now, xpad_state *st, i
         if (now - g->t_burst >= T_REANNOUNCE && g->bursts < BURSTS) burst(g, now, send, ctx, "hello again");
         break;
     case GIP_ACTIVE:                    /* it started over: nothing held, up again */
+        motion_restarted(g, now);
         xpad_log("gip %s +%ld re-announce after %ld ms up", g->name, now - g->t_open, now - g->t_state);
         xpad_state_reset(st);
         *ret |= GIP_RX_STATE;
@@ -621,6 +833,7 @@ static void frame(gip_t *g, uint8_t cmd, uint8_t flags, uint8_t seq, const uint8
         break;
     case 0x04:                          /* metadata: the answer to identify() */
         show(g, cmd, flags, seq, p, n, now);
+        motion_meta(g, flags, p, n, second);
         identified(g, flags, n, now, send, ctx);
         break;
     case 0x07:                          /* the Guide button: {down, 0x5B}; the Adaptive Controller says 2 */
@@ -633,6 +846,7 @@ static void frame(gip_t *g, uint8_t cmd, uint8_t flags, uint8_t seq, const uint8
     case 0x20:
         if (flags & 0x20) break;
         if (input(g, p, n, now, st)) {
+            motion_buttons(&g->motion, st->buttons, now);
             *ret |= GIP_RX_STATE | GIP_RX_INPUT;
             if (g->inputs++ < LOG_INPUTS) {
                 hex(h, sizeof h, p, n < 64 ? n : 64);
@@ -646,6 +860,13 @@ static void frame(gip_t *g, uint8_t cmd, uint8_t flags, uint8_t seq, const uint8
         if (!(flags & 0x20)) break;
         if (flags & 0x80) auth_chunk(g, flags, second, p, n, now, send, ctx);
         else auth_message(g, p, n, now, send, ctx);
+        break;
+    case 0x10:                          /* GameSir's vendor message: motion, while a session is open */
+        if (g->motion.on && !(flags & 0x20)) {
+            motion_frame(g, p, n, now);
+            break;
+        }
+        show(g, cmd, flags, seq, p, n, now);
         break;
     default:                            /* the rest: shown */
         show(g, cmd, flags, seq, p, n, now);
@@ -682,9 +903,10 @@ int gip_receive(gip_t *g, const uint8_t *buf, int len, long now, xpad_state *st,
 
         if (!varint(f, len - off, &pos, &plen) || ((flags & 0x80) && !varint(f, len - off, &pos, &second)) ||
             plen > len - off - pos) {
-            char h[3 * 32 + 1];
-            hex(h, sizeof h, f, len - off < 32 ? len - off : 32);
-            xpad_log("gip %s +%ld rx frame cut short: %s", g->name, now - g->t_open, h);
+            char h[3 * 64 + 1];
+            hex(h, sizeof h, f, len - off < 64 ? len - off : 64);
+            xpad_log("gip %s +%ld rx frame cut short: %s (%d of %d bytes)", g->name, now - g->t_open, h, len - off,
+                     len);
             break;
         }
         g->frames++;
@@ -739,8 +961,16 @@ void gip_tick(gip_t *g, long now, gip_send_fn send, void *ctx)
     if (g->auth.state == GIP_AUTH_RUNNING && now - g->auth.t_step >= T_AUTH_STEP) {
         xpad_log("gip %s +%ld auth v%d: no answer in %d ms", g->name, now - g->t_open, g->auth.version,
                  T_AUTH_STEP);
-        gip_auth_end(&g->auth, GIP_AUTH_FAILED, "no answer");
-        auth_fallback(g, now, send, ctx);
+        /* A pad that answered something (the G7 Pro's dock loses or damages
+         * a message now and then) gets a new Host Hello first. */
+        if (g->auth.t_step > g->auth.t_start && g->auth_again < AUTH_AGAIN) {
+            g->auth_again++;
+            xpad_log("gip %s +%ld auth started over, %d of %d", g->name, now - g->t_open, g->auth_again, AUTH_AGAIN);
+            auth_begin(g, now, send, ctx);
+        } else {
+            gip_auth_end(&g->auth, GIP_AUTH_FAILED, "no answer");
+            auth_fallback(g, now, send, ctx);
+        }
     }
     switch (g->state) {
     case GIP_WAIT_HELLO:
@@ -772,6 +1002,7 @@ void gip_tick(gip_t *g, long now, gip_send_fn send, void *ctx)
         }
         break;
     case GIP_ACTIVE:
+        motion_tick(g, now, send, ctx);
         if ((g->opts & GIP_OPT_KEEPALIVE) && now - g->t_keep >= T_KEEPALIVE) {
             uint8_t p[7];
             g->t_keep = now;

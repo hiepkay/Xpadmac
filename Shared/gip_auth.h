@@ -54,6 +54,7 @@ typedef struct {
     int state;
     int version;                /* 1 (RSA) or 2 (ECDH) */
     uint8_t last_sent;          /* the host's last handshake message (requests excluded) */
+    uint8_t want;               /* the pad's message the host asked for last; 0: none */
     int restarts;               /* handshakes started over within this one (v2 upgrade excluded) */
     long t_start, t_step;       /* when it started; when the pad was last heard from or sent to */
     const char *why;            /* why it failed */

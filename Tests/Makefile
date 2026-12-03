@@ -4,9 +4,11 @@
 # auth_vectors.h is what gen_auth_vectors.py makes (with OpenSSL's checks),
 # that every driver personality is one IOUSBHostFamily can match, and that
 # the dext's XPAD_BT=0 entitlements are its usual ones less transport.hid.
+# Last, the app's DSU server is asked over 127.0.0.1 (a free port, no pad).
 #
 #   make -C Tests              everything (the default)
 #   make -C Tests test         unit tests only
+#   make -C Tests dsu-server   the app's motion reader and DSU server only (swiftc)
 #   make -C Tests driverkit    DriverKit build check of Shared/*.c only
 #   make -C Tests personalities  Driver/Info.plist matching-key check only
 #   make -C Tests entitlements Driver/XPadDriver{,-noBT}.entitlements check only
@@ -41,19 +43,22 @@ OPT          := -O1 -g
 CPPFLAGS     := -I$(SHARED) -I.
 
 SHARED_SRC := $(SHARED)/xpad_core.c $(SHARED)/xpad_xbox_desc.c $(SHARED)/xpad_gamesir.c $(SHARED)/xpad_gamesir_bt.c \
-              $(SHARED)/xpad_x360.c $(SHARED)/gip.c $(SHARED)/gip_auth.c $(SHARED)/gip_crypto.c
-SHARED_HDR := $(SHARED)/xpad.h $(SHARED)/gip.h $(SHARED)/gip_auth.h $(SHARED)/gip_crypto.h
+              $(SHARED)/xpad_x360.c $(SHARED)/gip.c $(SHARED)/gip_auth.c $(SHARED)/gip_crypto.c \
+              $(SHARED)/xpad_motion.c $(SHARED)/dsu.c
+SHARED_HDR := $(SHARED)/xpad.h $(SHARED)/gip.h $(SHARED)/gip_auth.h $(SHARED)/gip_crypto.h \
+              $(SHARED)/xpad_motion.h $(SHARED)/dsu.h
 CORE_OBJ   := $(B)/xpad_core.o $(B)/xpad_xbox_desc.o $(B)/gip.o $(B)/gip_auth.o $(B)/gip_crypto.o
 HARNESS    := $(B)/test.o $(B)/xpad_log_host.o $(B)/hid_walk.o
 
 TESTS := $(B)/test_desc $(B)/test_xbox $(B)/test_gamesir_o0 $(B)/test_gamesir_o1 \
-         $(B)/test_gamesir_o2 $(B)/test_gamesir_bt $(B)/test_x360 $(B)/test_gip $(B)/test_crypto $(B)/test_auth
+         $(B)/test_gamesir_o2 $(B)/test_gamesir_bt $(B)/test_x360 $(B)/test_gip $(B)/test_crypto $(B)/test_auth \
+         $(B)/test_dsu
 
-.PHONY: all test driverkit desc desc-check auth-vectors auth-vectors-check personalities entitlements clean
+.PHONY: all test driverkit desc desc-check auth-vectors auth-vectors-check personalities entitlements dsu-server clean
 .DEFAULT_GOAL := all
 .SECONDARY:                  # keep the objects of chained pattern rules
 
-all: driverkit desc-check auth-vectors-check personalities entitlements test
+all: driverkit desc-check auth-vectors-check personalities entitlements test dsu-server
 
 test: $(TESTS)
 	@echo "running tests"
@@ -68,6 +73,7 @@ test: $(TESTS)
 	$(B)/test_gip $(RESEARCH); \
 	$(B)/test_crypto; \
 	$(B)/test_auth; \
+	$(B)/test_dsu; \
 	echo "all tests passed"
 
 $(B):
@@ -114,6 +120,27 @@ $(B)/test_crypto: $(B)/test_crypto.o $(CORE_OBJ) $(HARNESS)
 
 $(B)/test_auth: $(B)/test_auth.o $(CORE_OBJ) $(HARNESS)
 	$(CC) $(SAN) $^ -o $@
+
+$(B)/test_dsu: $(B)/test_dsu.o $(B)/xpad_motion.o $(B)/dsu.o $(CORE_OBJ) $(HARNESS)
+	$(CC) $(SAN) $^ -o $@
+
+# ---- the app's motion reader and DSU server, over 127.0.0.1 ---------------------
+
+# Built as the app is (project.yml); ExtensionManager and PollingRateMeter
+# only for the StatusMessage and PollingClock they define.
+APP_SWIFT := $(addprefix ../App/,DSUServer.swift MotionReader.swift PollingRateMeter.swift ExtensionManager.swift)
+
+$(B)/test_dsu_server: test_dsu_server.swift $(APP_SWIFT) ../App/XPadMac-Bridging-Header.h $(SHARED)/xpad_motion.c $(SHARED)/dsu.c $(SHARED_HDR) | $(B)
+	$(CC) $(STD) $(OPT) $(SHARED_WARN) -mmacosx-version-min=14.0 -c $(SHARED)/xpad_motion.c -o $(B)/app_xpad_motion.o
+	$(CC) $(STD) $(OPT) $(SHARED_WARN) -mmacosx-version-min=14.0 -c $(SHARED)/dsu.c -o $(B)/app_dsu.o
+	xcrun --sdk macosx swiftc -parse-as-library -swift-version 6 -default-isolation MainActor \
+	    -target $(shell uname -m)-apple-macos14.0 -import-objc-header ../App/XPadMac-Bridging-Header.h -I$(SHARED) \
+	    test_dsu_server.swift $(APP_SWIFT) $(B)/app_xpad_motion.o $(B)/app_dsu.o -o $@
+
+dsu-server:
+	@if xcrun --sdk macosx --find swiftc >/dev/null 2>&1; then \
+	    $(MAKE) --no-print-directory $(B)/test_dsu_server && $(B)/test_dsu_server; \
+	else echo "dsu-server: no swiftc; check skipped"; fi
 
 # ---- DriverKit -----------------------------------------------------------------
 
