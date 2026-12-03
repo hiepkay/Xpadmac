@@ -129,9 +129,25 @@ static void test_captures(void)
     CHECK_EQ(xpad_gamesir_parse(NULL, 9, &s), 0);
     CHECK_EQ(xpad_gamesir_parse(idle, 9, NULL), 0);
     {
-        uint8_t longer[12] = { 0x01, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00, 0xAA, 0xBB, 0xCC };
-        CHECK_EQ(xpad_gamesir_parse(longer, sizeof longer, &s), 1);
-        CHECK_EQ(s.buttons, XPAD_BTN_A);
+        /* The vendor report of the descriptor with IDs: not the gamepad's. */
+        const uint8_t vendor[37] = { 0x43, 0x01, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00 };
+        memset(&s, 0x5A, sizeof s);
+        CHECK_EQ(xpad_gamesir_parse(vendor, sizeof vendor, &s), 0);
+        CHECK_EQ(s.buttons, 0x5A5A5A5Au);
+    }
+
+    TEST("gamesir with a report ID (the descriptor read on 2026-12-03)");
+    {
+        const uint8_t idle_id[10] = { 0x01, 0x00, 0x00, 0x0f, 0x80, 0x80, 0x80, 0x80, 0x00, 0x00 };
+        const uint8_t all_id[12] = { 0x01, 0x01, 0x08, 0x02, 0x8a, 0x7d, 0x10, 0xf0, 0x40, 0xf9, 0xAA, 0xBB };
+        CHECK_EQ(xpad_gamesir_parse(idle_id, sizeof idle_id, &s), 1);
+        expect_state(&s, 0, 0x8000, 0x8000, 0x8000, 0x8000, 0, 0);
+        CHECK_EQ(xpad_xbox_build_input(&s, r, sizeof r), 17);
+        CHECK_MEM(r, idle_xbox, 17);
+        CHECK_EQ(xpad_gamesir_parse(all_id, sizeof all_id, &s), 1);
+        expect_state(&s, XPAD_BTN_A | XPAD_BTN_MENU | XPAD_BTN_DPAD_RIGHT, 0x8A14, 0x7D00,
+                     xpad_axis_from_u8(0x10), xpad_axis_from_u8(0xf0), xpad_trigger_from_u8(0x40),
+                     xpad_trigger_from_u8(0xf9));
     }
 }
 

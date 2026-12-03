@@ -65,7 +65,7 @@ Bundle IDs: app `$(BUNDLE_ID_PREFIX)xpadmac`, dext `$(BUNDLE_ID_PREFIX)xpadmac.d
 - No heap, no globals except const tables.
 - Two hooks are implemented per platform: `xpad_log` and `xpad_random` (the driver and xpadctl: `arc4random_buf`, which DriverKit's libSystem exports; the tests: a deterministic source). `Tests/driverkit_check.sh` allows exactly these two undefined symbols beyond libSystem.
 - `xpad_xbox_build_input`: the layout is in `xpad.h`. The hat comes from the D-pad bits: U=1, U+R=2, R=3, D+R=4, D=5, D+L=6, L=7, U+L=8, none=0. Opposing bits cancel per axis (as Linux xpad's hat axes do): U+D and L+R give 0, U+D+L gives W=7.
-- `xpad_gamesir_parse`, sample captures from this pad (9 bytes, no report ID):
+- `xpad_gamesir_parse` takes two forms. The pad's descriptor read on 2026-12-03 (166 bytes) puts a report ID 1 before the same 9 bytes, and adds a vendor report 0x43 that is dropped; read as the old form, every field was one byte off. Sample captures from this pad in the old form (9 bytes, no report ID):
   - `00 00 0f 80 80 80 80 00 00`: idle (hat 0x0f = none, sticks centred).
   - `00 02 0f 80 80 80 80 00 f9`: RT pressed. The digital bit is b9 (byte 1 bit 1) and RT analog is 0xF9.
   - `00 00 0f 8a 7d 80 80 00 00`: left stick slightly right and up.

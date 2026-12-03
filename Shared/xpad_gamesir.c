@@ -1,6 +1,6 @@
 /*
  * GameSir G7 Pro in its HID mode (3537:1022, "Android support"): the
- * 9-byte input report it sends, and the 4-byte output report for rumble.
+ * 9-byte input report it sends (some descriptors put a report ID first), and the 4-byte output report for rumble.
  * The layout is in xpad.h; it was captured from the pad on this Mac
  * (docs/DESIGN.md, "xpad_gamesir_parse").
  *
@@ -47,6 +47,10 @@ int xpad_gamesir_parse(const uint8_t *rep, size_t len, xpad_state *s)
     uint32_t b = 0;
 
     if (!rep || !s || len < XPAD_GAMESIR_HID_IN_LEN) return 0;
+    if (len > XPAD_GAMESIR_HID_IN_LEN) {        /* report ID first: only the gamepad's */
+        if (rep[0] != XPAD_GAMESIR_HID_IN_ID) return 0;
+        rep++;
+    }
 
     raw = (unsigned)rep[0] | (unsigned)rep[1] << 8;
     for (i = 0; i < 16; i++)

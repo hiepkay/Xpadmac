@@ -114,16 +114,19 @@ uint32_t xpad_xbox_rumble_play_ms(uint8_t report_id, const uint8_t *rep, size_t 
 
 #define XPAD_GAMESIR_VID         0x3537u
 #define XPAD_GAMESIR_HID_PID     0x1022u
-#define XPAD_GAMESIR_HID_IN_LEN  9u      /* no report ID */
+#define XPAD_GAMESIR_HID_IN_LEN  9u      /* without its report ID */
+#define XPAD_GAMESIR_HID_IN_ID   0x01u   /* when the descriptor has one: first, 10 bytes */
 #define XPAD_GAMESIR_HID_OUT_LEN 4u      /* no report ID; LED page usages 0x43..0x46 */
 
-/* 9-byte input report (no report ID), as captured on this Mac:
+/* 9-byte input report (no report ID), as captured on this Mac; or the same
+ * after a report ID 1, as in the descriptor read on 2026-12-03
+ * (which also has a vendor report, 0x43: not taken). Offsets without the ID:
  *  [0..1] 15 buttons, bit i = HID button i+1: b0 A b1 B b3 X b4 Y b6 LB b7 RB
  *         b8 LT(digital) b9 RT(digital) b10 View b11 Menu b12 Guide b13 LS b14 RS
  *  [2]    hat low nibble 0..7 (0 N, clockwise), 0x0F (or >7) = none
  *  [3..6] X Y Z Rz 8-bit, 0x80 centre (Z/Rz = right stick)
  *  [7]    Brake (LT) 0..255   [8] Accelerator (RT) 0..255
- * Returns 1 and fills *s if len >= 9, else 0. */
+ * Returns 1 and fills *s if len is 9, or over 9 with the ID first, else 0. */
 int xpad_gamesir_parse(const uint8_t *rep, size_t len, xpad_state *s);
 
 /* The 4-byte output report for rumble. The byte order is an assumption to
