@@ -2,11 +2,9 @@
 //  DiagnosticsView.swift
 //  XPadMac
 //
-//  The Diagnostics section: Xbox-protocol (GIP / XInput) USB devices from
-//  the IORegistry, the driver classes attached to each, and
+//  The Diagnostics section: GameSir (0x3537) and Microsoft (0x045E) USB
+//  devices from the IORegistry, the driver classes attached to each, and
 //  the HID identity they end up publishing.
-//
-//  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
 import SwiftUI
@@ -19,12 +17,12 @@ struct DiagnosticsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top) {
                     SectionHeader(
-                        title: "USB Diagnostics",
-                        subtitle: "Xbox controllers on USB (GIP and XInput, from Microsoft and the vendors XPadMac supports), and the drivers attached to each device.")
+                        title: "Chẩn đoán USB",
+                        subtitle: "Thiết bị USB của GameSir (0x3537) và Microsoft (0x045E), cùng driver đang gắn vào từng thiết bị.")
                     Button {
                         model.refresh()
                     } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
+                        Label("Làm mới", systemImage: "arrow.clockwise")
                     }
                     .controlSize(.large)
                     .disabled(model.isScanning)
@@ -34,9 +32,9 @@ struct DiagnosticsView: View {
 
                 if model.devices.isEmpty {
                     ContentUnavailableView {
-                        Label("No Matching Devices", systemImage: "cable.connector")
+                        Label("Không có thiết bị phù hợp", systemImage: "cable.connector")
                     } description: {
-                        Text("No Xbox controller found on USB. Connect a controller by cable or through a dock / receiver, then click \"Refresh\".")
+                        Text("Không thấy thiết bị USB nào của GameSir hoặc Microsoft. Cắm tay cầm bằng cáp hoặc qua dock / bộ thu rồi bấm \"Làm mới\".")
                     }
                     .frame(maxWidth: .infinity, minHeight: 240)
                 } else {
@@ -47,19 +45,19 @@ struct DiagnosticsView: View {
             }
             .padding(24)
         }
-        .navigationTitle("USB Diagnostics")
+        .navigationTitle("Chẩn đoán USB")
     }
 
     private var scanInfo: some View {
         HStack(spacing: 6) {
             if model.isScanning {
                 ProgressView().controlSize(.small)
-                Text("Scanning the IORegistry…")
+                Text("Đang quét IORegistry…")
             } else if let lastScan = model.lastScan {
-                Text("Updated at \(lastScan.formatted(date: .omitted, time: .standard)).")
+                Text("Cập nhật lúc \(lastScan.formatted(date: .omitted, time: .standard)).")
             }
             if model.watchesHotplug {
-                Text("Refreshes on its own when a USB device is plugged in or removed.")
+                Text("Tự làm mới khi cắm / rút thiết bị USB.")
             }
         }
         .font(.callout)
@@ -72,25 +70,25 @@ private struct USBDeviceCard: View {
     let device: USBDeviceReport
 
     var body: some View {
-        Card(verbatim: device.productName, systemImage: "cable.connector", tint: verdictTint) {
+        Card(title: device.productName, systemImage: "cable.connector", tint: verdictTint) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 row("VID:PID", device.vidPid, monospaced: true)
                 if let vendor = device.vendorName {
-                    row("Manufacturer", vendor)
+                    row("Nhà sản xuất", vendor)
                 }
                 if let location = device.locationID {
-                    row("Location (locationID)", String(format: "0x%08X", location), monospaced: true)
+                    row("Vị trí (locationID)", String(format: "0x%08X", location), monospaced: true)
                 }
-                row("USB configuration", device.configuration.map { "bConfigurationValue \($0)" } ?? String(localized: "Not configured"))
-                row("Drivers", driverSummary)
+                row("Cấu hình USB", device.configuration.map { "bConfigurationValue \($0)" } ?? "Chưa được cấu hình")
+                row("Driver", driverSummary)
                 if let hid = device.hidIdentity {
-                    row("HID device", hidSummary(hid), monospaced: false)
+                    row("Thiết bị HID", hidSummary(hid), monospaced: false)
                 }
                 if let source = device.xpadSource {
                     row("XPadSource", source, monospaced: true)
                 }
                 if !device.clientProcesses.isEmpty {
-                    row("Opened by", device.clientProcesses.joined(separator: ", "))
+                    row("Đang được mở bởi", device.clientProcesses.joined(separator: ", "))
                 }
             }
 
@@ -100,7 +98,7 @@ private struct USBDeviceCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            DisclosureGroup("IORegistry tree (\(device.nodes.count) entries)") {
+            DisclosureGroup("Cây IORegistry (\(device.nodes.count) mục)") {
                 VStack(alignment: .leading, spacing: 3) {
                     ForEach(device.nodes) { node in
                         RegistryNodeRow(node: node)
@@ -112,7 +110,7 @@ private struct USBDeviceCard: View {
         }
     }
 
-    private func row(_ title: LocalizedStringKey, _ value: String, monospaced: Bool = false) -> some View {
+    private func row(_ title: String, _ value: String, monospaced: Bool = false) -> some View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
             Text(value)
@@ -129,7 +127,7 @@ private struct USBDeviceCard: View {
             if counts[node.displayClass] == nil { order.append(node) }
             counts[node.displayClass, default: 0] += 1
         }
-        guard !order.isEmpty else { return String(localized: "None") }
+        guard !order.isEmpty else { return "Không có" }
         return order.map { node in
             let count = counts[node.displayClass] ?? 1
             let name = count > 1 ? "\(node.displayClass) ×\(count)" : node.displayClass
@@ -166,32 +164,32 @@ private struct USBDeviceCard: View {
 
     /// What this device's state means for the user, when we can tell.
     private var hint: String? {
+        let gameSir = device.vendorID == 0x3537
         let microsoft = device.vendorID == 0x045E
-        let xinput = device.nodes.contains {
-            guard let i = $0.interface else { return false }
-            return i.interfaceClass == 0xFF && i.subclass == 0x5D && i.interfaceProtocol == 0x01
-        }
         let xpad = device.verdict == .xpad
 
         if xpad {
-            return String(localized: "The XPadMac driver is driving this device and presents it to macOS as an Xbox Wireless Controller.")
+            return "Driver XPadMac đang điều khiển thiết bị này và trình bày nó với macOS như Xbox Wireless Controller."
         }
-        if xinput && !microsoft {
-            return String(localized: "Xbox 360 (XInput): macOS has no driver for the FF/5D/01 interface. Install the XPadMac driver (XPad360Gamepad), then unplug and replug the controller so it shows up as an Xbox Wireless Controller.")
+        if gameSir && device.productID == 0x1022 {
+            return "Chế độ HID (Android): macOS nhận tay cầm nhưng GameController bỏ qua nó. Cài driver XPadMac để nó hiện ra như Xbox Wireless Controller."
         }
-        if !microsoft && device.verdict == .none {
+        if gameSir && device.productID == 0x100A {
+            return "Chế độ Xbox 360 (XInput, giữ Xbox + Share khoảng 3 giây khi cắm cáp): macOS không có driver cho giao diện 0 (FF/5D/01). Cài driver XPadMac (XPad360Gamepad) rồi rút ra cắm lại để nó hiện ra như Xbox Wireless Controller."
+        }
+        if gameSir && device.verdict == .none {
             return device.configuration == nil
-                ? String(localized: "GIP (Xbox) mode: macOS has no driver for this controller, so it is not configured yet. The XPadMac driver will take it.")
-                : String(localized: "GIP (Xbox) mode: the device is configured but no driver has taken it.")
+                ? "Chế độ GIP (Xbox): macOS không có driver cho tay cầm này nên nó chưa được cấu hình. Driver XPadMac sẽ nhận nó."
+                : "Chế độ GIP (Xbox): thiết bị đã được cấu hình nhưng chưa có driver nào nhận."
         }
         if microsoft && Self.appleXboxPIDs.contains(device.productID) {
-            return String(localized: "macOS supports this Xbox controller on its own; XPadMac leaves it alone.")
+            return "macOS hỗ trợ sẵn tay cầm Xbox này; XPadMac không can thiệp."
         }
         if microsoft && Self.xpadXboxPIDs.contains(device.productID) {
-            return String(localized: "An early Xbox One controller that macOS does not support on its own; the XPadMac driver will take it.")
+            return "Tay cầm Xbox One đời đầu mà macOS không hỗ trợ sẵn; driver XPadMac sẽ nhận nó."
         }
         if device.verdict == .none {
-            return String(localized: "No driver has taken this device.")
+            return "Chưa có driver nào nhận thiết bị này."
         }
         return nil
     }

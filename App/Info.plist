@@ -29,6 +29,6 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSSystemExtensionUsageDescription</key>
-	<string>Installs the XPadMac driver for Xbox One (GIP) and Xbox 360 (XInput) controllers.</string>
+	<string>Installs the XPadMac driver for Xbox One / GameSir controllers.</string>
 </dict>
 </plist>

@@ -18,11 +18,6 @@
  * 1.2 PRF vector, and RSA/ECDH vectors checked against OpenSSL by
  * Tests/gen_auth_vectors.py).
  *
- * The PRF (gip_prf) is derived from xone auth/crypto.c
- * (gip_auth_compute_prf), Copyright (C) 2023 Severin von Wnuck-Lipinski
- * <severinvonw@outlook.de>, GPL-2.0-or-later, used under the "or later"
- * option. The rest of this file was written for XPadMac.
- *
  * This program is free software: you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
  * Software Foundation, either version 3 of the License, or (at your option)

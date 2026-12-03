@@ -11,9 +11,7 @@
  * GCIOMatchVirtual=true, and Apple's XboxOneHIDServicePlugin parses the
  * report at fixed offsets (see docs/DESIGN.md and docs/research/).
  *
- * GPL-3.0-or-later, as the rest of XPadMac (gip.c derives from AnyPad's).
- *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later (gip.c derives from AnyPad's)
  */
 #ifndef XPAD_H
 #define XPAD_H
@@ -112,12 +110,93 @@ int xpad_xbox_parse_rumble(uint8_t report_id, const uint8_t *rep, size_t len, xp
  * not a rumble report. */
 uint32_t xpad_xbox_rumble_play_ms(uint8_t report_id, const uint8_t *rep, size_t len);
 
+/* ---- GameSir HID mode (3537:1022, "Android support") -------------------- */
+
+#define XPAD_GAMESIR_VID         0x3537u
+#define XPAD_GAMESIR_HID_PID     0x1022u
+#define XPAD_GAMESIR_HID_IN_LEN  9u      /* no report ID */
+#define XPAD_GAMESIR_HID_OUT_LEN 4u      /* no report ID; LED page usages 0x43..0x46 */
+
+/* 9-byte input report (no report ID), as captured on this Mac:
+ *  [0..1] 15 buttons, bit i = HID button i+1: b0 A b1 B b3 X b4 Y b6 LB b7 RB
+ *         b8 LT(digital) b9 RT(digital) b10 View b11 Menu b12 Guide b13 LS b14 RS
+ *  [2]    hat low nibble 0..7 (0 N, clockwise), 0x0F (or >7) = none
+ *  [3..6] X Y Z Rz 8-bit, 0x80 centre (Z/Rz = right stick)
+ *  [7]    Brake (LT) 0..255   [8] Accelerator (RT) 0..255
+ * Returns 1 and fills *s if len >= 9, else 0. */
+int xpad_gamesir_parse(const uint8_t *rep, size_t len, xpad_state *s);
+
+/* The 4-byte output report for rumble. The byte order is an assumption to
+ * be confirmed with `xpadctl rumble-probe`; XPAD_GAMESIR_RUMBLE_ORDER picks
+ * it at build time (0 = strong,weak,lt,rt — the default). Values 0..255.
+ * Returns 4, or 0 if out_max < 4. */
+size_t xpad_gamesir_build_rumble(const xpad_rumble *r, uint8_t *out, size_t out_max);
+
+/* ---- GameSir over Bluetooth Classic (3537:1022, Transport "Bluetooth") ---- */
+
+/* bluetoothd publishes the pad with a 284-byte descriptor of four input
+ * reports; every buffer starts with its report ID. Lengths include the ID:
+ *  7 gamepad,  11: [1..4] X Y Z Rz u8 (Z/Rz = right stick, 0x80 centre)
+ *                  [5] hat low nibble 0..7 (0 N, clockwise; >7 none)
+ *                  [6..7] 16 buttons LE, bit i = HID button i+1, numbered as
+ *                  in USB mode (xpad_gamesir_parse) plus b15 Share
+ *                  [8] Accelerator (RT) [9] Brake (LT) 0..255  [10] pad
+ *  2 consumer,  3: 12 bits LE; b7 AC Home (the Xbox button), b8 AC Back, b9 Menu
+ *  1 keyboard, 13: [1] modifiers [2] reserved [3..12] key usages; Print
+ *                  Screen (0x46) is the Share button, as on USB interface 1
+ *  6 mouse,     8: ignored
+ * The pad has no rumble in this mode (no output report but the keyboard LEDs). */
+#define XPAD_GAMESIR_BT_DESC_LEN       284u
+#define XPAD_GAMESIR_BT_KEYBOARD_ID    0x01u
+#define XPAD_GAMESIR_BT_CONSUMER_ID    0x02u
+#define XPAD_GAMESIR_BT_MOUSE_ID       0x06u
+#define XPAD_GAMESIR_BT_GAMEPAD_ID     0x07u
+#define XPAD_GAMESIR_BT_GAMEPAD_LEN    11u
+#define XPAD_GAMESIR_BT_CONSUMER_LEN   3u
+#define XPAD_GAMESIR_BT_KEYBOARD_LEN   13u
+#define XPAD_GAMESIR_BT_KEYBOARD_MIN   4u     /* ID, modifiers, reserved, one key */
+#define XPAD_GAMESIR_BT_MOUSE_LEN      8u
+#define XPAD_GAMESIR_BT_KEY_SHARE      0x46u  /* Keyboard Print Screen */
+#define XPAD_GAMESIR_BT_CONSUMER_HOME  (1u << 7)
+
+/* What each report last said; the reports come one at a time, the Xbox
+ * report is built from all of them. */
+typedef struct {
+    xpad_state pad;          /* report 7 without its Guide and Share bits */
+    uint8_t pad_guide;       /* report 7 b12 */
+    uint8_t pad_share;       /* report 7 b15 */
+    uint8_t home;            /* report 2 AC Home */
+    uint8_t key_share;       /* report 1 holds Print Screen */
+} xpad_gamesir_bt;
+
+/* Idle: sticks centred, nothing pressed. */
+void xpad_gamesir_bt_reset(xpad_gamesir_bt *c);
+
+/* Takes one input report (report ID first) into *c and writes the merged
+ * state to *s: report 7's sticks, triggers, D-pad and buttons; Guide when
+ * report 7's b12 or report 2's AC Home is down; Share when report 7's b15
+ * or Print Screen in report 1 is down. View and Menu come from report 7
+ * only. Returns 1 if the report was one of those three and long enough,
+ * else 0 (mouse, unknown or short reports; *c and *s are left alone). */
+int xpad_gamesir_bt_parse(xpad_gamesir_bt *c, const uint8_t *rep, size_t len, xpad_state *s);
+
+/* The length of input report `id` with its ID byte, as the pad's descriptor
+ * has it (11, 3, 13 and 8 for reports 7, 2, 1 and 6); 0 for any other ID. */
+size_t xpad_gamesir_bt_report_len(uint32_t id);
+
+/* 1 if a report the HID stack says is `id` and `len` bytes long came
+ * without its ID byte: `len` is the descriptor's length for that ID less
+ * one. Decided from the length only, never from the first byte, which in a
+ * stripped report is data (report 7's X axis, say) and can equal the ID. */
+int xpad_gamesir_bt_missing_id(uint32_t id, size_t len);
+
 /* ---- Xbox 360 wired (XInput, interface FF/5D/01) ---------------------------
  *
- * Third-party wired 360 pads, and pads with an XInput mode ("Xbox 360
- * Controller for Windows"). Layout as Linux's xpad.c (XTYPE_XBOX360) and
- * SDL_hidapi_xbox360.c read it. */
+ * The GameSir G7 Pro's XInput mode (3537:100A, "Xbox 360 Controller for
+ * Windows") and third-party 360 pads. Layout as Linux's xpad.c
+ * (XTYPE_XBOX360) and SDL_hidapi_xbox360.c read it. */
 
+#define XPAD_GAMESIR_X360_PID  0x100Au
 #define XPAD_X360_MSG_INPUT    0x00u
 #define XPAD_X360_INPUT_LEN    20u      /* 0x14 */
 #define XPAD_X360_RUMBLE_LEN   8u

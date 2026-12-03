@@ -1,9 +1,8 @@
 /* Xbox One and Series controllers over USB: the host's side of the Gaming
  * Input Protocol (MS-GIPUSB), as Linux's xpad and xone and SDL speak it.
  *
- * Adapted for XPadMac from a GIP module (src/gip.c/gip.h) written on top of
- * AnyPad PS4 and never published there (GPL-3.0-or-later; originals kept in
- * docs/research/anypad_gip.c.orig and anypad_gip.h.orig; see NOTICE). Changes: input fills an
+ * Adapted for XPadMac from AnyPad PS4's src/gip.c/gip.h (GPL-3.0; original
+ * kept in docs/research/anypad_gip.c.orig). Changes: input fills an
  * xpad_state with full precision instead of a PS-style pad_state; rumble
  * takes an xpad_rumble (0..100, incl. trigger motors); logging goes through
  * xpad_log() so the same file builds for DriverKit and for the host.
@@ -20,7 +19,7 @@
  * sends START (0x05 power on), then the Guide LED (0x0A), security (0x06)
  * and a rumble stop (0x09); then the pad sends its status (0x03) and input
  * (0x20). Security is either "complete" (06 20 SS 02 01 00) at once, or,
- * for VID 0x3537 pads (a vendor quirk) and with GIP_OPT_AUTH, xone's real
+ * for GameSir pads (VID 0x3537) and with GIP_OPT_AUTH, xone's real
  * authentication handshake (gip_auth.h), whose "complete" follows the pad's
  * verified Finished value; if the pad does not answer it, or the handshake
  * fails, the plain "complete" is sent instead, and the bring-ups after it
@@ -51,7 +50,7 @@ enum { GIP_WAIT_HELLO, GIP_WAIT_UP, GIP_ACTIVE, GIP_SILENT };
 #define GIP_OPT_BLIND     2     /* bring the pad up without waiting for its Hello */
 #define GIP_OPT_KEEPALIVE 4     /* resend START, LED and security every 20 s while up */
 #define GIP_OPT_AUTH      8     /* authenticate (xone's handshake) whatever the vendor */
-#define GIP_OPT_FAKE_AUTH 16    /* never authenticate: "security complete" at once, VID 0x3537 too */
+#define GIP_OPT_FAKE_AUTH 16    /* never authenticate: "security complete" at once, GameSir pads too */
 #define GIP_OPT_SERIAL    32    /* ask for the serial number (1E 20 SS 01 04) after security, as xone does */
 
 /* gip_receive's result. */

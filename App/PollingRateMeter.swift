@@ -10,8 +10,6 @@
 //  the timestamp IOKit stamped it with. Statistics are aggregated in place
 //  (fixed-size histogram, running sums) and published at 10 Hz.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import CoreFoundation
 import Darwin
@@ -157,10 +155,6 @@ final class PollingRateMeter {
     /// Seconds of history the chart shows.
     static let historyDuration: Double = 30
     private static let publishInterval: Duration = .milliseconds(100)
-    /// Shown when the device being measured goes away.
-    private static var disconnectedWhileMeasuring: String {
-        String(localized: "The controller being measured has disconnected. Measuring stopped; the final results are still shown below.")
-    }
 
     @ObservationIgnored private var manager: IOHIDManager?
     @ObservationIgnored private var session: PollingSession?
@@ -233,7 +227,7 @@ final class PollingRateMeter {
                 // the final ones; the selection stays, so nothing is reset and
                 // no other device is selected in its place.
                 if state == .measuring {
-                    message = StatusMessage(kind: .warning, text: Self.disconnectedWhileMeasuring)
+                    message = StatusMessage(kind: .warning, text: "Tay cầm đang đo đã bị ngắt kết nối. Đã dừng đo; kết quả cuối cùng vẫn hiện bên dưới.")
                 }
                 stop()
                 disconnectedDevice = previous
@@ -259,11 +253,11 @@ final class PollingRateMeter {
     func start() {
         guard state == .idle else { return }
         guard !isSelectedDisconnected else {
-            message = StatusMessage(kind: .warning, text: String(localized: "This controller has disconnected. Plug it back in or choose another controller in the list."))
+            message = StatusMessage(kind: .warning, text: "Tay cầm này đã ngắt kết nối. Cắm lại hoặc chọn một tay cầm khác trong danh sách.")
             return
         }
         guard let info = selectedDevice, let source = managerDevice(for: info.id) else {
-            message = StatusMessage(kind: .warning, text: String(localized: "Choose a controller in the list."))
+            message = StatusMessage(kind: .warning, text: "Hãy chọn một tay cầm trong danh sách.")
             return
         }
         switch PollingSession.open(source: source, info: info, accumulator: PollingAccumulator(), onRemoved: { [weak self] in self?.sessionDeviceRemoved() }) {
@@ -322,7 +316,7 @@ final class PollingRateMeter {
         // reloadDevices() keeps the device on screen once the manager drops it
         // (the numbers count as results, so the selection is not cleared).
         stop()
-        message = StatusMessage(kind: .warning, text: Self.disconnectedWhileMeasuring)
+        message = StatusMessage(kind: .warning, text: "Tay cầm đang đo đã bị ngắt kết nối. Đã dừng đo; kết quả cuối cùng vẫn hiện bên dưới.")
         reloadDevices()
     }
 
@@ -449,8 +443,8 @@ nonisolated final class PollingSession {
                      onRemoved: @escaping @MainActor () -> Void) -> Result<PollingSession, Failure> {
         let service = IOHIDDeviceGetService(source)
         guard service != IO_OBJECT_NULL, let device = IOHIDDeviceCreate(kCFAllocatorDefault, service) else {
-            return .failure(Failure(message: StatusMessage(kind: .error, text: String(localized: "Could not connect to the controller."),
-                                                           detail: String(localized: "IOHIDDeviceCreate failed."))))
+            return .failure(Failure(message: StatusMessage(kind: .error, text: "Không tạo được kết nối tới tay cầm.",
+                                                           detail: "IOHIDDeviceCreate thất bại.")))
         }
         let result = IOHIDDeviceOpen(device, IOOptionBits(kIOHIDOptionsTypeNone))
         guard result == kIOReturnSuccess else {
@@ -498,15 +492,15 @@ nonisolated final class PollingSession {
         case kIOReturnNotPermitted:
             return StatusMessage(
                 kind: .error,
-                text: String(localized: "macOS does not let XPadMac open this device (kIOReturnNotPermitted). A controller normally needs no permission, but a device that also declares a keyboard or mouse needs Input Monitoring: go to System Settings › Privacy & Security › Input Monitoring, turn on XPadMac, then reopen the app."),
+                text: "macOS không cho XPadMac mở thiết bị này (kIOReturnNotPermitted). Tay cầm thường không cần quyền gì, nhưng thiết bị khai báo thêm bàn phím hoặc chuột thì cần quyền Theo dõi đầu vào (Input Monitoring): vào Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Theo dõi đầu vào, bật XPadMac rồi mở lại ứng dụng.",
                 detail: code)
         case kIOReturnExclusiveAccess:
             return StatusMessage(
                 kind: .error,
-                text: String(localized: "Another app has exclusive access to this device (kIOReturnExclusiveAccess). Quit that app and try again."),
+                text: "Một ứng dụng khác đang giữ riêng thiết bị này (kIOReturnExclusiveAccess). Đóng ứng dụng đó rồi thử lại.",
                 detail: code)
         default:
-            return StatusMessage(kind: .error, text: String(localized: "Could not open the controller to measure it."), detail: code)
+            return StatusMessage(kind: .error, text: "Không mở được tay cầm để đo.", detail: code)
         }
     }
 }
@@ -673,8 +667,7 @@ nonisolated enum HIDProperties {
         let productID = int(device, kIOHIDProductIDKey) ?? 0
         return HIDGamepadInfo(
             id: id,
-            name: string(device, kIOHIDProductKey)
-                ?? String(localized: "HID device \(String(format: "%04X:%04X", vendorID, productID))"),
+            name: string(device, kIOHIDProductKey) ?? String(format: "Thiết bị HID %04X:%04X", vendorID, productID),
             manufacturer: string(device, kIOHIDManufacturerKey),
             vendorID: vendorID,
             productID: productID,

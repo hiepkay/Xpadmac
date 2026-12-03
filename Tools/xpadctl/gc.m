@@ -31,7 +31,7 @@ static void gc_prepare(void)
 
 static NSString *gc_name(GCController *c)
 {
-    return c.vendorName.length ? c.vendorName : @"(no name)";
+    return c.vendorName.length ? c.vendorName : @"(không tên)";
 }
 
 static BOOL gc_looks_xbox(GCController *c)
@@ -55,21 +55,21 @@ void xpadctl_gc_doctor(int xpad_hid_seen)
         for (GCController *c in list) {
             BOOL isXbox = gc_looks_xbox(c);
             xbox |= isXbox;
-            xpadctl_verdict(isXbox ? XPADCTL_OK : XPADCTL_INFO, "\"%s\" — category \"%s\"%s",
+            xpadctl_verdict(isXbox ? XPADCTL_OK : XPADCTL_INFO, "\"%s\" — loại \"%s\"%s",
                             gc_name(c).UTF8String, (c.productCategory ?: @"?").UTF8String,
                             c.extendedGamepad ? ", extendedGamepad" : "");
         }
         if (list.count == 0) {
             if (xpad_hid_seen) {
-                xpadctl_verdict(XPADCTL_FAIL, "The XPad driver created a HID device, but GameController lists no controllers.");
-                xpadctl_hint("Unplug and replug the controller. If that does not help, report the `xpadctl doctor` output and the log: "
+                xpadctl_verdict(XPADCTL_FAIL, "Driver XPad đã tạo thiết bị HID nhưng GameController không liệt kê tay cầm nào.");
+                xpadctl_hint("Rút ra cắm lại tay cầm. Nếu vẫn vậy, gửi kết quả `xpadctl doctor` và log: "
                              "log stream --predicate 'eventMessage CONTAINS \"XPad:\"'");
             } else {
-                xpadctl_verdict(XPADCTL_WARN, "GameController sees no controllers yet.");
-                xpadctl_hint("GIP/XInput controllers only show up here while the XPadMac driver is running (see above).");
+                xpadctl_verdict(XPADCTL_WARN, "GameController chưa thấy tay cầm nào.");
+                xpadctl_hint("Tay cầm GIP/GameSir chỉ hiện ở đây khi driver XPadMac đang chạy (xem các mục trên).");
             }
         } else if (!xbox && xpad_hid_seen) {
-            xpadctl_verdict(XPADCTL_WARN, "There is an XPad device, but GameController does not list it as an Xbox controller.");
+            xpadctl_verdict(XPADCTL_WARN, "Có thiết bị XPad nhưng GameController không liệt kê nó là tay cầm Xbox.");
         }
     }
 }
@@ -109,14 +109,9 @@ static NSString *describe(GCController *c, NSUInteger index)
         add_if(pressed, gp.buttonMenu, @"Menu");
         /* macOS keeps the Home (Xbox) button for a system gesture
          * (Launchpad, the Games app) and reports it to apps only if they
-         * ask: real Xbox controllers behave the same. AlwaysReceive is
-         * deprecated from macOS 27 (WITH_LIBUSB=1 builds target the running
-         * macOS); it still works, so the warning is silenced here. */
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+         * ask: real Xbox controllers behave the same. */
         if (gp.buttonHome && gp.buttonHome.preferredSystemGestureState != GCSystemGestureStateAlwaysReceive)
             gp.buttonHome.preferredSystemGestureState = GCSystemGestureStateAlwaysReceive;
-#pragma clang diagnostic pop
         add_if(pressed, gp.buttonHome, @"Home");
         if ([gp isKindOfClass:GCXboxGamepad.class]) {
             GCXboxGamepad *x = (GCXboxGamepad *)gp;
@@ -131,7 +126,7 @@ static NSString *describe(GCController *c, NSUInteger index)
         add_if(pressed, gp.dpad.left, @"←");
         add_if(pressed, gp.dpad.right, @"→");
 
-        [s appendFormat:@"    L(%@,%@) R(%@,%@)  LT %.2f  RT %.2f  buttons: %@\n",
+        [s appendFormat:@"    L(%@,%@) R(%@,%@)  LT %.2f  RT %.2f  nút: %@\n",
                         axis(gp.leftThumbstick.xAxis.value), axis(gp.leftThumbstick.yAxis.value),
                         axis(gp.rightThumbstick.xAxis.value), axis(gp.rightThumbstick.yAxis.value),
                         gp.leftTrigger.value, gp.rightTrigger.value,
@@ -145,7 +140,7 @@ static NSString *describe(GCController *c, NSUInteger index)
             if (b.isPressed) [pressed addObject:key];
         }];
         [pressed sortUsingSelector:@selector(compare:)];
-        [s appendFormat:@"    (no extendedGamepad)  buttons: %@\n",
+        [s appendFormat:@"    (không có extendedGamepad)  nút: %@\n",
                         pressed.count ? [pressed componentsJoinedByString:@", "] : @"-"];
     }
     return s;
@@ -157,10 +152,10 @@ static NSString *frame(void)
     NSMutableString *s = [NSMutableString string];
     NSUInteger i = 0;
 
-    [s appendFormat:@"GameController: %lu controller(s) (Ctrl-C to stop)\n", (unsigned long)list.count];
+    [s appendFormat:@"GameController: %lu tay cầm (Ctrl-C để thoát)\n", (unsigned long)list.count];
     if (list.count == 0)
-        [s appendString:@"    No controllers yet. GIP/XInput controllers only show up here\n"
-                        @"    while the XPadMac driver is running (see `xpadctl doctor`).\n"];
+        [s appendString:@"    Chưa thấy tay cầm nào. Tay cầm GIP/GameSir chỉ hiện ở đây\n"
+                        @"    khi driver XPadMac đang chạy (xem `xpadctl doctor`).\n"];
     for (GCController *c in list) [s appendString:describe(c, ++i)];
     return s;
 }
@@ -192,13 +187,13 @@ int xpadctl_cmd_gc(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seconds")) {
             if (i + 1 >= argc || !xpadctl_parse_seconds(argv[i + 1], &seconds))
-                return xpadctl_usage_error("gc", "--seconds needs a non-negative number of seconds");
+                return xpadctl_usage_error("gc", "--seconds cần một số giây không âm");
             i++;
         } else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
-            printf("xpadctl gc [--seconds N]: live view of controllers through GameController, 10 times a second.\n");
+            printf("xpadctl gc [--seconds N]: xem trực tiếp tay cầm qua GameController, 10 lần/giây.\n");
             return 0;
         } else {
-            return xpadctl_usage_error("gc", "unknown option: %s", argv[i]);
+            return xpadctl_usage_error("gc", "tuỳ chọn không rõ: %s", argv[i]);
         }
     }
 

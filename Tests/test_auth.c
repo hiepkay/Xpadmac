@@ -276,7 +276,7 @@ static void pad_start(pad *P, int version, const uint8_t *random, size_t nrandom
     P->version = version;
     test_random_seed(1);
     if (random) test_random_feed(random, nrandom);
-    gip_init(&P->g, "dock", vid, 0x1004, opts, 0);
+    gip_init(&P->g, "g7", vid, 0x1004, opts, 0);
     P->g.reads = 1;
     xpad_state_reset(&P->st);
     P->now = 100;
@@ -701,7 +701,7 @@ static void test_switches(void)
     long t;
     int i, sec;
 
-    TEST("auth GIP_OPT_FAKE_AUTH: the plain complete for a VID 0x3537 pad");
+    TEST("auth GIP_OPT_FAKE_AUTH: the plain complete for a GameSir");
     pad_start(&P, 1, NULL, 0, GIP_OPT_FAKE_AUTH, 0x3537);
     CHECK_EQ(P.r.n, 5);
     CHECK_EQ(P.r.len[3], 6);

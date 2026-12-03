@@ -203,9 +203,9 @@ bool XPadGIPGamepad::handleStart(IOService *provider)
     if (!super::handleStart(provider)) return false;
     if (!openInterface(provider) || !createIO()) return false;
 
-    /* Vendor quirk (VID 0x3537): also xone's serial-number request (1E)
-     * after the Host Hello; some of this vendor's pads leave GIP shortly
-     * after they report ACTIVE unless the host asks for it, as xone does. */
+    /* GameSir: also xone's serial-number request (1E) after the Host Hello.
+     * On its dock the G7 Pro leaves GIP about 1.2 s after it reports
+     * ACTIVE whatever else the host does, as if it waited for a request. */
     gip_init(&ivars->gip, ivars->name, ivars->vid, ivars->pid, ivars->vid == 0x3537 ? GIP_OPT_SERIAL : 0,
              XPadNowMs());
     xpad_state_reset(&ivars->state);

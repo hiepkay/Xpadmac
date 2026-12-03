@@ -1,14 +1,12 @@
 # xpadctl — XPadMac's diagnostic tool, built with the host clang.
 #
-#   make                  build ./xpadctl (doctor, hid, gc)
+#   make                  build ./xpadctl (doctor, hid, rumble-probe, gc)
 #   make WITH_LIBUSB=1    also the `gip` command (Homebrew libusb, LIBUSB_PREFIX)
 #   make syntax           compile-check the tool's own sources only (no Shared/*.c needed)
 #   make clean
 #
 # Objects go to build/plain or build/libusb, so switching WITH_LIBUSB never
 # mixes objects built with different flags; ./xpadctl is the last one built.
-#
-# SPDX-License-Identifier: GPL-3.0-or-later
 
 ifeq ($(origin CC),default)
 CC := clang
@@ -31,7 +29,7 @@ BUILD := build/$(VARIANT)
 
 TOOL_C  := main.c util.c xpad_log_host.c doctor.c hid.c
 TOOL_M  := gc.m
-SHARED_C := xpad_core.c xpad_xbox_desc.c gip.c gip_auth.c gip_crypto.c
+SHARED_C := xpad_core.c xpad_xbox_desc.c xpad_gamesir.c gip.c gip_auth.c gip_crypto.c
 
 WARN     := -Wall -Wextra -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wformat=2
 # _DARWIN_C_SOURCE: clock_gettime_nsec_np, strcasestr, strtok_r under strict C99.

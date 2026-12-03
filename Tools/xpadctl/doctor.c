@@ -1,6 +1,6 @@
 /*
  * xpadctl doctor — one screen that says what macOS sees of the controller
- * and what to do next, with ✅/⚠️/❌ verdicts and hints.
+ * and what to do next, with ✅/⚠️/❌ verdicts and Vietnamese hints.
  *
  * Read-only: it reads sysctl, the IORegistry and IOHIDManager properties,
  * GameController's list, the output of `csrutil status` and
@@ -30,7 +30,7 @@
 
 #define APP_PATH "/Applications/XPadMac.app"
 #define HINT_INSTALL_DRIVER \
-    "Install the driver: open " APP_PATH ", go to Driver, click \"Install Driver\", then allow it in " \
+    "Cài driver: mở " APP_PATH ", mục Trình điều khiển, bấm \"Cài đặt driver\", rồi cho phép trong " \
     "System Settings › General › " \
     "Login Items & Extensions › Driver Extensions."
 
@@ -128,28 +128,28 @@ static void check_system(void)
     struct utsname u;
     int translated = 0, arm64 = 0, major;
 
-    xpadctl_section("System");
+    xpadctl_section("Hệ thống");
     sysctl_string("kern.osproductversion", ver, sizeof ver);
     sysctl_string("kern.osversion", build, sizeof build);
     sysctl_string("hw.model", model, sizeof model);
     major = atoi(ver);
-    if (!ver[0]) xpadctl_verdict(XPADCTL_WARN, "Could not read the macOS version.");
+    if (!ver[0]) xpadctl_verdict(XPADCTL_WARN, "Không đọc được phiên bản macOS.");
     else if (major >= 14) xpadctl_verdict(XPADCTL_OK, "macOS %s (%s)", ver, build[0] ? build : "?");
     else {
-        xpadctl_verdict(XPADCTL_FAIL, "macOS %s: XPadMac needs macOS 14 or later.", ver);
-        xpadctl_hint("Update macOS.");
+        xpadctl_verdict(XPADCTL_FAIL, "macOS %s: XPadMac cần macOS 14 trở lên.", ver);
+        xpadctl_hint("Cập nhật macOS.");
     }
 
     if (uname(&u) != 0) strcpy(u.machine, "?");
     sysctl_int("sysctl.proc_translated", &translated);
     sysctl_int("hw.optional.arm64", &arm64);
     if (translated) {
-        xpadctl_verdict(XPADCTL_WARN, "xpadctl is running under Rosetta (%s, Apple silicon).", model);
-        xpadctl_hint("Build xpadctl for arm64 (make -C Tools/xpadctl) for accurate results.");
+        xpadctl_verdict(XPADCTL_WARN, "xpadctl đang chạy qua Rosetta (máy %s, Apple silicon).", model);
+        xpadctl_hint("Build xpadctl cho arm64 (make -C Tools/xpadctl) để kết quả chính xác.");
     } else if (arm64 || !strcmp(u.machine, "arm64")) {
         xpadctl_verdict(XPADCTL_OK, "Apple silicon (%s, %s)", u.machine, model);
     } else {
-        xpadctl_verdict(XPADCTL_WARN, "Intel Mac (%s, %s): XPadMac has only been tested on Apple silicon.",
+        xpadctl_verdict(XPADCTL_WARN, "Máy Intel (%s, %s): XPadMac mới chỉ được thử trên Apple silicon.",
                         u.machine, model);
     }
 }
@@ -183,14 +183,14 @@ static void check_sip(void)
 {
     char *out = run_capture("/usr/bin/csrutil status 2>&1");
 
-    xpadctl_section("System Integrity Protection (SIP)");
+    xpadctl_section("Bảo vệ toàn vẹn hệ thống (SIP)");
     if (!out || !*out) {
-        xpadctl_verdict(XPADCTL_WARN, "Could not run `csrutil status`.");
+        xpadctl_verdict(XPADCTL_WARN, "Không chạy được `csrutil status`.");
     } else if (strstr(out, "status: enabled")) {
-        xpadctl_verdict(XPADCTL_OK, "SIP is enabled — as it should be; XPadMac does not need SIP disabled.");
+        xpadctl_verdict(XPADCTL_OK, "SIP đang bật — bình thường, XPadMac không cần tắt SIP.");
     } else if (strstr(out, "status: disabled")) {
-        xpadctl_verdict(XPADCTL_WARN, "SIP is disabled. XPadMac does not need SIP disabled.");
-        xpadctl_hint("Consider turning SIP back on (Recovery › Terminal › `csrutil enable`) to keep the Mac safer.");
+        xpadctl_verdict(XPADCTL_WARN, "SIP đang tắt. XPadMac không cần tắt SIP.");
+        xpadctl_hint("Nên bật lại SIP (Recovery › Terminal › `csrutil enable`) để máy an toàn hơn.");
     } else {
         char *nl = strchr(out, '\n');
         if (nl) *nl = '\0';
@@ -202,9 +202,9 @@ static void check_sip(void)
 /* ---- USB devices --------------------------------------------------------------- */
 
 static const struct { uint16_t vid; const char *name; } gip_vendors[] = {
-    { 0x045E, "Microsoft" }, { 0x2DC8, "8BitDo" },   { 0x3537, "GameSir" },  { 0x0F0D, "Hori" },
-    { 0x2E24, "Hyperkin" },  { 0x0738, "Mad Catz" }, { 0x0E6F, "PDP" },      { 0x24C6, "PowerA" },
-    { 0x20D6, "PowerA" },    { 0x1532, "Razer" },    { 0x10F5, "Turtle Beach" },
+    { 0x3537, "GameSir" },  { 0x045E, "Microsoft" }, { 0x0E6F, "PDP" },     { 0x24C6, "PowerA" },
+    { 0x20D6, "PowerA" },   { 0x0F0D, "Hori" },      { 0x1532, "Razer" },   { 0x2DC8, "8BitDo" },
+    { 0x10F5, "Turtle Beach" }, { 0x2E24, "Hyperkin" }, { 0x0738, "Mad Catz" },
 };
 
 /* 1 if the device has an Xbox interface: vendor class 255 with subclass
@@ -271,22 +271,6 @@ static int is_xinput_interface(io_registry_entry_t iface)
     return cls == 0xFF && sub == 0x5D && proto == 0x01;
 }
 
-/* 1 if one of the device's interfaces is an XInput gamepad (FF/5D/01). */
-static int has_xinput_interface(io_registry_entry_t dev)
-{
-    io_iterator_t it = 0;
-    io_registry_entry_t child;
-    int found = 0;
-
-    if (IORegistryEntryGetChildIterator(dev, kIOServicePlane, &it) != KERN_SUCCESS) return 0;
-    while (!found && (child = IOIteratorNext(it))) {
-        if (IOObjectConformsTo(child, "IOUSBHostInterface") && is_xinput_interface(child)) found = 1;
-        IOObjectRelease(child);
-    }
-    IOObjectRelease(it);
-    return found;
-}
-
 /* Walks the device's direct clients: its interfaces (once configured) and any
  * device-level driver. Prints them if `print`; returns 1 if one interface is
  * the GIP interface FF/47/D0. */
@@ -318,13 +302,13 @@ static int walk_interfaces(io_registry_entry_t dev, int print)
                     }
                     IOObjectRelease(it2);
                 }
-                xpadctl_detail("interface %lld  %02llX/%02llX/%02llX%s → %s", num, cls, sub, proto,
+                xpadctl_detail("giao diện %lld  %02llX/%02llX/%02llX%s → %s", num, cls, sub, proto,
                                gip ? " (GIP)" : is_xinput_interface(c) ? " (XInput)" : "",
-                               drivers[0] ? drivers : "no driver");
+                               drivers[0] ? drivers : "không có driver");
             }
         } else if (print) {
             describe_driver(c, one, sizeof one);
-            xpadctl_detail("device driver: %s", one);
+            xpadctl_detail("driver thiết bị: %s", one);
         }
         IOObjectRelease(c);
     }
@@ -370,63 +354,80 @@ static void check_usb_device(io_registry_entry_t dev, uint16_t vid, uint16_t pid
     const char *hints[2] = { NULL, NULL };
     long long config = 0, location = 0;
     xpadctl_level level;
-    int configured, gip_iface, xinput_iface, i;
+    int configured, gip_iface, i;
 
     if (!reg_string(dev, "USB Product Name", product, sizeof product) || !product[0])
         snprintf(product, sizeof product, "%s", vendor_name(vid) ? vendor_name(vid) : "?");
     reg_number(dev, "locationID", &location);
     configured = reg_number(dev, "kUSBCurrentConfiguration", &config) && config > 0;
     gip_iface = configured && walk_interfaces(dev, 0);
-    xinput_iface = configured && has_xinput_interface(dev);
     xpad_classes_below(dev, xpad, sizeof xpad);
 
     /* The verdict, from the most specific case to the most general. */
-    if (apple_drives(vid, pid)) {
+    if (vid == XPAD_GAMESIR_VID && pid == XPAD_GAMESIR_HID_PID) {
+        if (strstr(xpad, "XPadHIDGamepad")) {
+            level = XPADCTL_OK;
+            snprintf(what, sizeof what, "GameSir chế độ HID, driver XPadHIDGamepad đang chạy");
+        } else {
+            level = XPADCTL_WARN;
+            snprintf(what, sizeof what, "GameSir chế độ HID (Android): macOS chỉ thấy HID thường, "
+                                        "GameController không liệt kê");
+            hints[0] = HINT_INSTALL_DRIVER;
+            hints[1] = "Có driver rồi thì rút ra cắm lại để XPadHIDGamepad nhận tay cầm.";
+        }
+    } else if (vid == XPAD_GAMESIR_VID && pid == XPAD_GAMESIR_X360_PID) {
+        /* GameSir's Xbox 360 (XInput) mode: Xbox + Share for ~3 s on the cable. */
+        if (strstr(xpad, "XPad360Gamepad")) {
+            level = XPADCTL_OK;
+            snprintf(what, sizeof what, "GameSir chế độ Xbox 360 (XInput), driver XPad360Gamepad đang chạy");
+        } else {
+            level = XPADCTL_WARN;
+            snprintf(what, sizeof what, "GameSir chế độ Xbox 360 (XInput): giao diện 0 (FF/5D/01) chưa có "
+                                        "driver XPad360Gamepad");
+            hints[0] = HINT_INSTALL_DRIVER;
+            hints[1] = "Có driver rồi thì rút ra cắm lại để XPad360Gamepad nhận tay cầm.";
+        }
+    } else if (apple_drives(vid, pid)) {
         level = XPADCTL_OK;
-        snprintf(what, sizeof what, "supported by Apple (XboxGamepad.dext), XPadMac not needed");
+        snprintf(what, sizeof what, "Apple tự hỗ trợ (XboxGamepad.dext), không cần XPadMac");
     } else if (strstr(xpad, "XPad360Gamepad")) {
         level = XPADCTL_OK;
-        snprintf(what, sizeof what, "Xbox 360 (XInput), driver %s running", xpad);
+        snprintf(what, sizeof what, "Xbox 360 (XInput), driver %s đang chạy", xpad);
     } else if (strstr(xpad, "XPadGIPGamepad")) {
         level = XPADCTL_OK;
-        snprintf(what, sizeof what, "GIP, driver %s running", xpad);
-    } else if (xinput_iface) {
-        level = XPADCTL_WARN;
-        snprintf(what, sizeof what, "Xbox 360 (XInput): interface FF/5D/01 has no XPad360Gamepad driver yet");
-        hints[0] = vendor_name(vid) ? HINT_INSTALL_DRIVER
-                                    : "This vendor is not in the list XPadMac matches (see README).";
-        hints[1] = "Once the driver is installed, unplug and replug the controller so XPad360Gamepad picks it up.";
+        snprintf(what, sizeof what, "GIP, driver %s đang chạy", xpad);
     } else if (strstr(xpad, "XPadGIPDevice")) {
         level = XPADCTL_WARN;
-        snprintf(what, sizeof what, "XPadGIPDevice configured it, but XPadGIPGamepad has not attached to interface 0");
-        hints[0] = "Check the driver log: log stream --predicate 'eventMessage CONTAINS \"XPad:\"'";
+        snprintf(what, sizeof what, "XPadGIPDevice đã cấu hình nhưng XPadGIPGamepad chưa nhận giao diện 0");
+        hints[0] = "Xem log driver: log stream --predicate 'eventMessage CONTAINS \"XPad:\"'";
     } else if (configured) {
         level = XPADCTL_WARN;
-        snprintf(what, sizeof what, "configured, but no XPad driver");
-        hints[0] = gip_iface ? "It has a GIP interface, but another program or driver holds it (see the list above)."
-                             : "No GIP interface (FF/47/D0): this may not be an Xbox One controller.";
+        snprintf(what, sizeof what, "đã cấu hình nhưng không có driver XPad");
+        hints[0] = gip_iface ? "Có giao diện GIP nhưng một chương trình/driver khác đang giữ nó (xem danh sách ở trên)."
+                             : "Không có giao diện GIP (FF/47/D0): có thể đây không phải tay cầm Xbox One.";
     } else if (vid != 0x045E || xpad_ms_pid(pid)) {
         level = XPADCTL_FAIL;
-        snprintf(what, sizeof what, "GIP controller with no driver: macOS ignores it (not configured, no interfaces)");
-        hints[0] = "Apple only supports 045E:028E/02EA/0B00/0B12. " HINT_INSTALL_DRIVER;
-        hints[1] = "Some third-party controllers fall back to a HID mode when no GIP host answers; "
-                   "once the driver is running, unplug and replug the controller.";
+        snprintf(what, sizeof what, "tay cầm GIP chưa có driver: macOS bỏ qua nó (chưa cấu hình, không có giao diện)");
+        hints[0] = "Apple chỉ hỗ trợ 045E:028E/02EA/0B00/0B12. " HINT_INSTALL_DRIVER;
+        if (vid == XPAD_GAMESIR_VID)
+            hints[1] = "GameSir: khi không có máy chủ GIP, tay cầm có thể tự chuyển sang 3537:1022 (HID) "
+                       "sau khoảng 1 giây (qua cáp) — đó là bình thường.";
     } else {
         level = XPADCTL_WARN;
-        snprintf(what, sizeof what, "Microsoft device not configured; XPadMac does not support this PID");
+        snprintf(what, sizeof what, "thiết bị Microsoft chưa được cấu hình; XPadMac không hỗ trợ PID này");
     }
 
     xpadctl_verdict(level, "%04x:%04x \"%s\" — %s", vid, pid, product, what);
-    if (configured) xpadctl_detail("location 0x%08llx, configured (configuration %lld)", location, config);
-    else xpadctl_detail("location 0x%08llx, NOT configured", location);
+    if (configured) xpadctl_detail("location 0x%08llx, đã cấu hình (cấu hình %lld)", location, config);
+    else xpadctl_detail("location 0x%08llx, CHƯA được cấu hình", location);
     if (configured) walk_interfaces(dev, 1);
     for (i = 0; i < 2; i++)
         if (hints[i]) xpadctl_hint("%s", hints[i]);
     if (user_clients(dev, clients, sizeof clients)) {
-        xpadctl_detail("programs using this USB device: %s", clients);
-        if (!strstr(xpad, "XPadGIP") && !strstr(xpad, "XPad360Gamepad"))
-            xpadctl_hint("A program holding the device can stop the XPad driver from configuring the controller: "
-                         "quit that program, then unplug and replug the controller.");
+        xpadctl_detail("chương trình đang dùng thiết bị USB này: %s", clients);
+        if (!strstr(xpad, "XPadGIP"))
+            xpadctl_hint("Một chương trình đang giữ thiết bị có thể khiến driver XPad không cấu hình được tay cầm: "
+                         "thoát chương trình đó rồi rút ra cắm lại tay cầm.");
     }
 }
 
@@ -436,9 +437,9 @@ static void check_usb(void)
     io_registry_entry_t dev;
     unsigned found = 0;
 
-    xpadctl_section("USB devices (Xbox controllers: GIP and XInput)");
+    xpadctl_section("Thiết bị USB (tay cầm Xbox/GIP và GameSir)");
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) != KERN_SUCCESS) {
-        xpadctl_verdict(XPADCTL_WARN, "Could not read the IORegistry.");
+        xpadctl_verdict(XPADCTL_WARN, "Không đọc được IORegistry.");
         return;
     }
     while ((dev = IOIteratorNext(it))) {
@@ -447,10 +448,10 @@ static void check_usb(void)
         reg_number(dev, "idVendor", &vid);
         reg_number(dev, "idProduct", &pid);
         reg_number(dev, "bDeviceClass", &dclass);
-        /* The listed vendors also make mice, keyboards and headsets: only the
-         * vendor-specific class 255 that Xbox controllers use counts, or an
-         * Xbox interface (GIP or XInput) whatever the vendor. */
-        if ((vendor_name((uint16_t)vid) && dclass == 0xFF) || has_xbox_interface(dev)) {
+        /* Every GameSir device is a controller or its receiver; for the other
+         * vendors (Microsoft and Razer also make mice and keyboards) only the
+         * vendor-specific class 255 that Xbox controllers use counts. */
+        if (vid == XPAD_GAMESIR_VID || (vendor_name((uint16_t)vid) && dclass == 0xFF) || has_xbox_interface(dev)) {
             found++;
             check_usb_device(dev, (uint16_t)vid, (uint16_t)pid);
         }
@@ -458,8 +459,8 @@ static void check_usb(void)
     }
     IOObjectRelease(it);
     if (!found) {
-        xpadctl_verdict(XPADCTL_WARN, "No Xbox controller (GIP or XInput) found on USB.");
-        xpadctl_hint("Plug in the controller (or its dock/receiver) and press the Xbox button to turn it on.");
+        xpadctl_verdict(XPADCTL_WARN, "Không thấy tay cầm Xbox/GIP hay GameSir nào trên USB.");
+        xpadctl_hint("Cắm tay cầm (hoặc đế sạc/receiver) và bấm nút Xbox để bật tay cầm.");
     }
 }
 
@@ -489,8 +490,8 @@ static int check_hid(void)
     const void **devs = NULL;
     int xpad_seen = 0, k;
 
-    xpadctl_section("HID controllers (IOHIDManager)");
-    if (!mgr) { xpadctl_verdict(XPADCTL_WARN, "Could not create an IOHIDManager."); return 0; }
+    xpadctl_section("Tay cầm HID (IOHIDManager)");
+    if (!mgr) { xpadctl_verdict(XPADCTL_WARN, "Không tạo được IOHIDManager."); return 0; }
     d[0] = usage_dict(0x05);    /* Game Pad */
     d[1] = usage_dict(0x04);    /* Joystick */
     d[2] = usage_dict(0x08);    /* Multi-axis Controller */
@@ -525,18 +526,22 @@ static int check_hid(void)
              * GameController accepts. */
             int identity_ok = vid == XPAD_XBOX_VID && pid == XPAD_XBOX_PID && !strcmp(transport, XPAD_XBOX_TRANSPORT);
             xpad_seen = 1;
-            xpadctl_verdict(identity_ok ? XPADCTL_OK : XPADCTL_WARN, "%04llx:%04llx \"%s\" transport %s — XPad device",
+            xpadctl_verdict(identity_ok ? XPADCTL_OK : XPADCTL_WARN, "%04llx:%04llx \"%s\" transport %s — thiết bị XPad",
                             vid, pid, product, transport);
             xpadctl_detail("XPadSource = \"%s\"%s%s", source, uclass[0] ? ", driver " : "", uclass);
             if (!identity_ok)
-                xpadctl_hint("Identity is not 045E:0B13 / %s: GameController may not accept it. Check the driver version.",
+                xpadctl_hint("Danh tính khác 045E:0B13 / %s: GameController có thể không nhận. Kiểm tra bản driver.",
                              XPAD_XBOX_TRANSPORT);
+        } else if (vid == XPAD_GAMESIR_VID && pid == XPAD_GAMESIR_HID_PID) {
+            xpadctl_verdict(XPADCTL_WARN, "%04llx:%04llx \"%s\" transport %s — GameSir HID, chưa qua driver XPad",
+                            vid, pid, product, transport);
+            xpadctl_hint("GameController không liệt kê nhận dạng này. %s", HINT_INSTALL_DRIVER);
         } else {
             xpadctl_verdict(XPADCTL_INFO, "%04llx:%04llx \"%s\" transport %s%s%s", vid, pid, product, transport,
                             uclass[0] ? ", driver " : "", uclass);
         }
     }
-    if (n == 0) xpadctl_verdict(XPADCTL_INFO, "No HID controllers.");
+    if (n == 0) xpadctl_verdict(XPADCTL_INFO, "Không có tay cầm HID nào.");
     free(devs);
     if (set) CFRelease(set);
     CFRelease(mgr);
@@ -551,9 +556,9 @@ static void check_sysext(void)
     char *line, *save = NULL;
     int lines = 0, enabled = 0, waiting = 0, removing = 0;
 
-    xpadctl_section("XPadMac driver (System Extension)");
+    xpadctl_section("Driver XPadMac (System Extension)");
     if (!out) {
-        xpadctl_verdict(XPADCTL_WARN, "Could not run `systemextensionsctl list`.");
+        xpadctl_verdict(XPADCTL_WARN, "Không chạy được `systemextensionsctl list`.");
         return;
     }
     for (line = strtok_r(out, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
@@ -570,18 +575,18 @@ static void check_sysext(void)
     free(out);
 
     if (enabled) {
-        xpadctl_verdict(XPADCTL_OK, "The driver is enabled (activated enabled).");
+        xpadctl_verdict(XPADCTL_OK, "Driver đã được bật (activated enabled).");
     } else if (waiting) {
-        xpadctl_verdict(XPADCTL_WARN, "The driver is installed but waiting for your approval.");
-        xpadctl_hint("System Settings › General › Login Items & Extensions › Driver Extensions: turn on XPadMac.");
+        xpadctl_verdict(XPADCTL_WARN, "Driver đã cài nhưng đang chờ bạn cho phép.");
+        xpadctl_hint("System Settings › General › Login Items & Extensions › Driver Extensions: bật XPadMac.");
     } else if (removing) {
-        xpadctl_verdict(XPADCTL_WARN, "The driver is waiting to be removed, or has stopped.");
-        xpadctl_hint("Restart the Mac, then reinstall from XPadMac.app if needed.");
+        xpadctl_verdict(XPADCTL_WARN, "Driver đang chờ gỡ / đã dừng.");
+        xpadctl_hint("Khởi động lại máy, rồi cài lại từ XPadMac.app nếu cần.");
     } else if (lines) {
-        xpadctl_verdict(XPADCTL_WARN, "The driver is listed but not enabled.");
+        xpadctl_verdict(XPADCTL_WARN, "Driver có trong danh sách nhưng chưa được bật.");
         xpadctl_hint(HINT_INSTALL_DRIVER);
     } else {
-        xpadctl_verdict(XPADCTL_FAIL, "The XPadMac driver is not installed.");
+        xpadctl_verdict(XPADCTL_FAIL, "Driver XPadMac chưa được cài.");
         xpadctl_hint(HINT_INSTALL_DRIVER);
     }
 }
@@ -659,12 +664,12 @@ static sign_kind bundle_signing(const char *path, const char *entitlement, const
 static const char *sign_kind_text(sign_kind kind)
 {
     switch (kind) {
-    case SIGN_UNREADABLE: return "signature could not be read";
-    case SIGN_NONE: return "not signed";
-    case SIGN_ADHOC: return "ad-hoc signed only (a `make build-unsigned` build)";
-    case SIGN_NO_ENTITLEMENT: return "signed, but missing the entitlement";
-    case SIGN_NO_PROFILE: return "signed, but no provisioning profile";
-    case SIGN_OK: return "signed, with entitlement and profile";
+    case SIGN_UNREADABLE: return "không đọc được chữ ký";
+    case SIGN_NONE: return "chưa ký";
+    case SIGN_ADHOC: return "chỉ ký ad-hoc (bản `make build-unsigned`)";
+    case SIGN_NO_ENTITLEMENT: return "đã ký nhưng thiếu entitlement";
+    case SIGN_NO_PROFILE: return "đã ký nhưng không có provisioning profile";
+    case SIGN_OK: return "đã ký, có entitlement và profile";
     }
     return "?";
 }
@@ -676,11 +681,11 @@ static void check_app(void)
     sign_kind app_sign, dext_sign;
     CFURLRef url;
 
-    xpadctl_section("App");
+    xpadctl_section("Ứng dụng");
     if (stat(APP_PATH, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        xpadctl_verdict(XPADCTL_WARN, "XPadMac.app is not in /Applications.");
-        xpadctl_hint("The driver can only be installed from the app in /Applications: run `make build`, then `make install` "
-                     "(signing needs an Apple Developer account signed in to Xcode).");
+        xpadctl_verdict(XPADCTL_WARN, "Chưa có XPadMac.app trong /Applications.");
+        xpadctl_hint("Driver chỉ cài được từ ứng dụng nằm trong /Applications: `make build` rồi `make install` "
+                     "(cần đăng nhập tài khoản Apple Developer trong Xcode để ký).");
         return;
     }
     url = CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)APP_PATH,
@@ -701,9 +706,9 @@ static void check_app(void)
     else snprintf(label, sizeof label, "%s", APP_PATH);
 
     if (!find_dext(APP_PATH "/Contents/Library/SystemExtensions", dext, sizeof dext)) {
-        xpadctl_verdict(XPADCTL_WARN, "%s has no driver (.dext) in Contents/Library/SystemExtensions.",
+        xpadctl_verdict(XPADCTL_WARN, "%s không chứa driver (.dext) trong Contents/Library/SystemExtensions.",
                         label);
-        xpadctl_hint("Rebuild with `make build`, then `make install`.");
+        xpadctl_hint("Build lại bằng `make build` rồi `make install`.");
         return;
     }
 
@@ -715,14 +720,14 @@ static void check_app(void)
                               APP_PATH "/Contents/embedded.provisionprofile");
     dext_sign = bundle_signing(dext, "com.apple.developer.driverkit", dext_profile);
     if (app_sign == SIGN_OK && dext_sign == SIGN_OK) {
-        xpadctl_verdict(XPADCTL_OK, "%s (driver included, signed)", label);
+        xpadctl_verdict(XPADCTL_OK, "%s (có driver đi kèm, đã ký)", label);
         return;
     }
-    xpadctl_verdict(XPADCTL_WARN, "%s is not signed correctly: macOS will not install its driver.", label);
-    xpadctl_detail("app: %s", sign_kind_text(app_sign));
+    xpadctl_verdict(XPADCTL_WARN, "%s là bản chưa ký đúng: macOS sẽ không cài driver của nó.", label);
+    xpadctl_detail("ứng dụng: %s", sign_kind_text(app_sign));
     xpadctl_detail("driver: %s", sign_kind_text(dext_sign));
-    xpadctl_hint("Build a signed copy with `make build` (needs an Apple Developer account signed in to Xcode), "
-                 "then `make install`. A `make build-unsigned` build is only for checking that it compiles.");
+    xpadctl_hint("Build bản có ký bằng `make build` (cần đăng nhập tài khoản Apple Developer trong Xcode), "
+                 "rồi `make install`. Bản `make build-unsigned` chỉ để kiểm tra biên dịch.");
 }
 
 /* ---- the command -------------------------------------------------------------------- */
@@ -733,11 +738,11 @@ int xpadctl_cmd_doctor(int argc, char **argv)
 
     if (argc > 1) {
         if (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h")) {
-            printf("xpadctl doctor: checks macOS, SIP, USB, HID, GameController, the driver and the app.\n"
-                   "Read-only: sends nothing to the controller. Exit status 1 if any item is ❌.\n");
+            printf("xpadctl doctor: kiểm tra macOS, SIP, USB, HID, GameController, driver và ứng dụng.\n"
+                   "Chỉ đọc, không gửi gì tới tay cầm. Mã thoát 1 nếu có mục ❌.\n");
             return 0;
         }
-        return xpadctl_usage_error("doctor", "this command takes no options: %s", argv[1]);
+        return xpadctl_usage_error("doctor", "lệnh này không có tuỳ chọn: %s", argv[1]);
     }
 
     printf("XPadMac doctor (xpadctl %s)\n", XPADCTL_VERSION);
@@ -750,7 +755,7 @@ int xpadctl_cmd_doctor(int argc, char **argv)
     check_sysext();
     check_app();
 
-    printf("\nSummary: %u ✅  %u ⚠️  %u ❌\n", xpadctl_verdict_count(XPADCTL_OK),
+    printf("\nTổng kết: %u ✅  %u ⚠️  %u ❌\n", xpadctl_verdict_count(XPADCTL_OK),
            xpadctl_verdict_count(XPADCTL_WARN), xpadctl_verdict_count(XPADCTL_FAIL));
     return xpadctl_verdict_count(XPADCTL_FAIL) ? 1 : 0;
 }

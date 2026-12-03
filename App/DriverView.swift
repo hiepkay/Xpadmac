@@ -6,8 +6,6 @@
 //  Reinstall / update, the /Applications check and a shortcut to System
 //  Settings. DriverToggle is the switch, also shown in the window toolbar.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import SwiftUI
 
@@ -18,8 +16,8 @@ struct DriverView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 SectionHeader(
-                    title: "Driver",
-                    subtitle: "The XPadMac driver makes Xbox One (GIP) and Xbox 360 (XInput) controllers that macOS ignores show up as an Xbox Wireless Controller.")
+                    title: "Trình điều khiển",
+                    subtitle: "Driver XPadMac làm tay cầm Xbox One (GIP) và GameSir G7 Pro hiện ra trên macOS như một Xbox Wireless Controller.")
 
                 statusCard
 
@@ -34,7 +32,7 @@ struct DriverView: View {
                 if manager.needsRestart {
                     MessageBanner(message: StatusMessage(
                         kind: .warning,
-                        text: String(localized: "Restart your Mac to finish the driver change.")))
+                        text: "Cần khởi động lại máy để hoàn tất thay đổi driver."))
                 }
 
                 actions
@@ -45,13 +43,13 @@ struct DriverView: View {
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .navigationTitle("Driver")
+        .navigationTitle("Trình điều khiển")
     }
 
     // MARK: Status
 
     private var statusCard: some View {
-        Card(title: "Status") {
+        Card(title: "Trạng thái") {
             HStack(spacing: 14) {
                 if manager.status == .checking {
                     ProgressView().controlSize(.small).frame(width: 28)
@@ -71,7 +69,7 @@ struct DriverView: View {
                 if let operation = manager.operation {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small)
-                        Text(operation == .installing ? "Turning on…" : "Turning off…").foregroundStyle(.secondary)
+                        Text(operation == .installing ? "Đang bật…" : "Đang tắt…").foregroundStyle(.secondary)
                     }
                 }
                 DriverToggle(manager: manager)
@@ -81,19 +79,17 @@ struct DriverView: View {
     }
 
     private var locationWarning: some View {
-        Card(title: "The app is not in /Applications", systemImage: "exclamationmark.triangle.fill", tint: .orange) {
-            if manager.appLocation.isTranslocated {
-                Text("macOS is running XPadMac from a temporary copy (App Translocation). Drag XPadMac.app into the Applications folder in Finder, then open it from there.")
-            } else {
-                Text("macOS installs the driver only when XPadMac.app is in the /Applications folder. Copy the app there, then open it again.")
-            }
+        Card(title: "Ứng dụng chưa nằm trong /Applications", systemImage: "exclamationmark.triangle.fill", tint: .orange) {
+            Text(manager.appLocation.isTranslocated
+                 ? "macOS đang chạy XPadMac từ một bản sao tạm (App Translocation). Hãy kéo XPadMac.app vào thư mục Applications bằng Finder rồi mở lại từ đó."
+                 : "macOS chỉ cho cài driver khi XPadMac.app nằm trong thư mục /Applications. Hãy chép ứng dụng vào đó rồi mở lại.")
             Text(manager.appLocation.path)
                 .font(.caption.monospaced())
                 .foregroundStyle(.secondary)
                 .textSelection(.enabled)
             HStack {
-                Button("Show in Finder") { manager.revealAppInFinder() }
-                Button("Open Applications Folder") { manager.openApplicationsFolder() }
+                Button("Hiện trong Finder") { manager.revealAppInFinder() }
+                Button("Mở thư mục Applications") { manager.openApplicationsFolder() }
             }
         }
     }
@@ -105,21 +101,18 @@ struct DriverView: View {
             Button {
                 manager.install()
             } label: {
-                if isInstalled {
-                    Label("Reinstall / Update Driver", systemImage: "arrow.down.circle")
-                } else {
-                    Label("Install Driver", systemImage: "arrow.down.circle")
-                }
+                Label(isInstalled ? "Cài lại / cập nhật driver" : "Cài đặt driver",
+                      systemImage: "arrow.down.circle")
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .disabled(manager.operation != nil)
-            .help("Install the driver in this app on this Mac, or replace the installed one with it")
+            .help("Cài driver trong ứng dụng này lên máy, hoặc thay bản đang cài bằng nó")
 
             Button {
                 manager.openSystemSettings()
             } label: {
-                Label("Open System Settings", systemImage: "gearshape")
+                Label("Mở Cài đặt hệ thống", systemImage: "gearshape")
             }
             .controlSize(.large)
 
@@ -128,10 +121,10 @@ struct DriverView: View {
             Button {
                 manager.refreshStatus()
             } label: {
-                Label("Refresh", systemImage: "arrow.clockwise")
+                Label("Làm mới", systemImage: "arrow.clockwise")
             }
             .controlSize(.large)
-            .help("Read the driver's state from macOS again")
+            .help("Đọc lại trạng thái driver từ macOS")
         }
     }
 
@@ -145,36 +138,36 @@ struct DriverView: View {
     // MARK: Guide
 
     private var steps: some View {
-        Card(title: "How to Install", systemImage: "list.number") {
+        Card(title: "Cách cài đặt", systemImage: "list.number") {
             VStack(alignment: .leading, spacing: 8) {
-                step(1, "Copy XPadMac.app to the /Applications folder and open the app from there.")
-                step(2, "Turn on the driver switch (or click \"Install Driver\").")
-                step(3, "When macOS asks, click \"Open System Settings\", go to General › Login Items & Extensions › Driver Extensions and turn on XPadMac (an administrator password is needed).")
-                step(4, "Unplug and replug the controller, then open \"Controllers\": it should be listed as an Xbox Wireless Controller.")
+                step(1, "Chép XPadMac.app vào thư mục /Applications và mở ứng dụng từ đó.")
+                step(2, "Bật công tắc driver (hoặc bấm \"Cài đặt driver\").")
+                step(3, "Khi macOS hỏi, bấm \"Mở Cài đặt hệ thống\": vào Cài đặt chung › Mục đăng nhập & tiện ích mở rộng › Tiện ích mở rộng driver và bật XPadMac (cần mật khẩu quản trị).")
+                step(4, "Rút ra và cắm lại tay cầm, rồi xem mục \"Tay cầm\": tay cầm phải hiện là Xbox Wireless Controller.")
             }
         }
     }
 
-    private func step(_ number: Int, _ text: LocalizedStringKey) -> some View {
+    private func step(_ number: Int, _ text: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: "\(number).").monospacedDigit().foregroundStyle(.secondary)
+            Text("\(number).").monospacedDigit().foregroundStyle(.secondary)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private var details: some View {
-        Card(title: "Technical Details", systemImage: "info.circle") {
+        Card(title: "Thông tin kỹ thuật", systemImage: "info.circle") {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
-                    Text("Driver identifier").foregroundStyle(.secondary)
+                    Text("Mã driver").foregroundStyle(.secondary)
                     Text(manager.extensionIdentifier).font(.body.monospaced()).textSelection(.enabled)
                 }
                 GridRow {
-                    Text("Version in this app").foregroundStyle(.secondary)
-                    Text(manager.bundledVersion ?? String(localized: "unreadable")).font(.body.monospaced()).textSelection(.enabled)
+                    Text("Phiên bản trong ứng dụng").foregroundStyle(.secondary)
+                    Text(manager.bundledVersion ?? "không đọc được").font(.body.monospaced()).textSelection(.enabled)
                 }
                 GridRow {
-                    Text("App location").foregroundStyle(.secondary)
+                    Text("Vị trí ứng dụng").foregroundStyle(.secondary)
                     Text(manager.appLocation.path).font(.body.monospaced()).textSelection(.enabled)
                 }
             }
@@ -187,13 +180,13 @@ struct DriverView: View {
 extension DriverStatus {
     var title: String {
         switch self {
-        case .checking: String(localized: "Checking…")
-        case .notInstalled: String(localized: "Not installed")
-        case .awaitingApproval: String(localized: "Waiting for your approval")
-        case .enabled: String(localized: "Installed and running")
-        case .disabled: String(localized: "Installed but turned off")
-        case .uninstalling: String(localized: "Uninstalling")
-        case .unknown: String(localized: "Could not read the state")
+        case .checking: "Đang kiểm tra…"
+        case .notInstalled: "Chưa cài đặt"
+        case .awaitingApproval: "Đang chờ bạn cho phép"
+        case .enabled: "Đã cài đặt và đang chạy"
+        case .disabled: "Đã cài đặt nhưng đang tắt"
+        case .uninstalling: "Đang gỡ cài đặt"
+        case .unknown: "Không đọc được trạng thái"
         }
     }
 
@@ -202,15 +195,15 @@ extension DriverStatus {
         case .checking:
             nil
         case .notInstalled:
-            String(localized: "Turn on the switch on the right (or click \"Install Driver\") to get started.")
+            "Bật công tắc bên phải (hoặc bấm \"Cài đặt driver\") để bắt đầu."
         case .awaitingApproval:
-            String(localized: "Open System Settings › General › Login Items & Extensions › Driver Extensions and turn on XPadMac.")
+            "Mở Cài đặt hệ thống › Cài đặt chung › Mục đăng nhập & tiện ích mở rộng › Tiện ích mở rộng driver và bật XPadMac."
         case .enabled(let version):
-            String(localized: "Version \(version). Plug in a controller and it is ready to use.")
+            "Phiên bản \(version). Cắm tay cầm vào là dùng được."
         case .disabled(let version):
-            String(localized: "Version \(version). Turn XPadMac back on in System Settings › Login Items & Extensions.")
+            "Phiên bản \(version). Bật lại XPadMac trong Cài đặt hệ thống › Mục đăng nhập & tiện ích mở rộng."
         case .uninstalling:
-            String(localized: "The driver is removed for good after you restart your Mac.")
+            "Driver sẽ được gỡ hẳn sau khi khởi động lại máy."
         case .unknown(let reason):
             reason
         }
@@ -265,13 +258,12 @@ struct DriverToggle: View {
         .toggleStyle(.switch)
         .labelsHidden(!showsLabel)
         .disabled(!manager.canToggle)
-        .help(manager.isOn ? Text("The XPadMac driver is on. Switch to turn it off.")
-                           : Text("The XPadMac driver is off. Switch to turn it on."))
-        .confirmationDialog("Turn off the XPadMac driver?", isPresented: $confirmingOff) {
-            Button("Turn Off Driver", role: .destructive) { manager.turnOff() }
-            Button("Cancel", role: .cancel) {}
+        .help(manager.isOn ? "Driver XPadMac đang bật. Gạt để tắt." : "Driver XPadMac đang tắt. Gạt để bật.")
+        .confirmationDialog("Tắt driver XPadMac?", isPresented: $confirmingOff) {
+            Button("Tắt driver", role: .destructive) { manager.turnOff() }
+            Button("Hủy", role: .cancel) {}
         } message: {
-            Text("To turn it off at once without restarting, unplug the dock or controller first: macOS can remove the driver only while no device is using it.\n\nThe controller goes back to how macOS handles it on its own and no longer shows up as an Xbox Wireless Controller. Turn it back on at any time (macOS may ask for approval again).")
+            Text("Để tắt ngay mà không phải khởi động lại máy, hãy rút dock hoặc tay cầm ra trước: macOS chỉ gỡ được driver khi không thiết bị nào đang dùng nó.\n\nTay cầm sẽ trở về cách macOS tự xử lý và không còn hiện ra như Xbox Wireless Controller. Bật lại bất cứ lúc nào (macOS có thể hỏi cho phép lại).")
         }
     }
 }

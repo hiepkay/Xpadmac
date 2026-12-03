@@ -2,13 +2,11 @@
 //  USBDiagnostics.swift
 //  XPadMac
 //
-//  Reads the IORegistry (read-only, no device is opened) to show which Xbox
-//  controllers (GIP or XInput) are attached over USB, how they are
-//  configured and which driver classes sit on them: XPadMac's own
-//  (XPadGIPDevice / XPadGIPGamepad / XPadGIPAudio / XPad360Gamepad),
+//  Reads the IORegistry (read-only, no device is opened) to show which
+//  GameSir (0x3537) and Microsoft (0x045E) USB devices are attached, how
+//  they are configured and which driver classes sit on them: XPadMac's own
+//  (XPadHIDGamepad / XPadGIPDevice / XPadGIPGamepad / XPad360Gamepad),
 //  Apple's, or none.
-//
-//  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
 import Foundation
@@ -79,7 +77,7 @@ final class USBDiagnosticsModel {
 
 // MARK: - Reports
 
-/// One Xbox-protocol USB device and what is attached below it.
+/// One USB device with VID 0x3537 or 0x045E and what is attached below it.
 nonisolated struct USBDeviceReport: Identifiable, Hashable, Sendable {
     /// IORegistry entry ID.
     let id: UInt64
@@ -201,11 +199,8 @@ nonisolated struct HIDIdentity: Hashable, Sendable {
 
 /// Synchronous, read-only IORegistry walk. Safe to call from any thread.
 nonisolated enum USBRegistryScanner {
-    /// Microsoft and the third-party vendors XPadMac's personalities match
-    /// (Driver/Info.plist): 8BitDo, GameSir, Hori, Hyperkin, Mad Catz, PDP,
-    /// PowerA (two VIDs), Razer, Turtle Beach.
-    static let vendorIDs: Set<Int> = [0x045E, 0x2DC8, 0x3537, 0x0F0D, 0x2E24, 0x0738, 0x0E6F, 0x24C6,
-                                      0x20D6, 0x1532, 0x10F5]
+    /// GameSir and Microsoft.
+    static let vendorIDs: Set<Int> = [0x3537, 0x045E]
 
     /// HID stacks are about six levels deep; stop well below runaway trees.
     private static let maxDepth = 10
@@ -219,12 +214,8 @@ nonisolated enum USBRegistryScanner {
         var reports: [USBDeviceReport] = []
         while case let device = IOIteratorNext(iterator), device != 0 {
             defer { IOObjectRelease(device) }
-            // These vendors also make mice, keyboards and headsets: only their
-            // vendor-class (255) devices count, or an Xbox interface whatever
-            // the vendor.
             guard let vendorID = intProperty(device, "idVendor"),
-                  (vendorIDs.contains(vendorID) && intProperty(device, "bDeviceClass") == 0xFF)
-                    || hasXboxInterface(device) else { continue }
+                  vendorIDs.contains(vendorID) || hasXboxInterface(device) else { continue }
             reports.append(report(for: device, vendorID: vendorID))
         }
         return reports.sorted { ($0.locationID ?? 0, $0.id) < ($1.locationID ?? 0, $1.id) }
@@ -256,7 +247,7 @@ nonisolated enum USBRegistryScanner {
             productID: intProperty(device, "idProduct") ?? 0,
             productName: stringProperty(device, "USB Product Name")
                 ?? stringProperty(device, "kUSBProductString")
-                ?? String(localized: "USB device"),
+                ?? "Thiết bị USB",
             vendorName: stringProperty(device, "USB Vendor Name") ?? stringProperty(device, "kUSBVendorString"),
             locationID: intProperty(device, "locationID"),
             configuration: intProperty(device, "kUSBCurrentConfiguration"),

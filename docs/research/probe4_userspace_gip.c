@@ -1,6 +1,4 @@
-/* Research probe (AnyPad-era gip.c API; not built): the capture
- * docs/research/gip_bringup_capture.log came from it, against a 3537:1004
- * dock. GIP bring-up with async never-cancelled reads (libusb on macOS clears the
+/* GIP bring-up with async never-cancelled reads (libusb on macOS clears the
  * endpoint halt on every cancelled/timeout transfer, which upsets pads). */
 #include <libusb-1.0/libusb.h>
 #include <stdio.h>
@@ -38,7 +36,7 @@ int main(int argc,char**argv){
   if(windesc) windows_desc(H);
   if(cur!=1) log_line("set_configuration -> %s",libusb_error_name(libusb_set_configuration(H,1)));
   int r=libusb_claim_interface(H,0); log_line("claim -> %s",libusb_error_name(r)); if(r) return 1;
-  pad_state_reset(&ST); gip_init(&G,"dock",0x3537,0x1004,0,ms()-T0);
+  pad_state_reset(&ST); gip_init(&G,"g7",0x3537,0x1004,0,ms()-T0);
   for(int i=0;i<4;i++){struct libusb_transfer*x=libusb_alloc_transfer(0); libusb_fill_interrupt_transfer(x,H,0x82,malloc(64),64,in_cb,NULL,0); if(libusb_submit_transfer(x)) log_line("submit failed");}
   G.reads=1;
   while(!GONE && ms()-topen<secs*1000){ struct timeval tv={0,10000}; libusb_handle_events_timeout_completed(c,&tv,NULL); gip_tick(&G,ms()-T0,snd,NULL); }

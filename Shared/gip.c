@@ -2,12 +2,10 @@
  * The host's side of the Gaming Input Protocol (Xbox One / Series pads on
  * USB): bring-up, acknowledgements, chunked frames, input. See gip.h.
  *
- * Derived from a GIP module (src/gip.c) written on top of AnyPad PS4
- * (https://github.com/Vld439/AnyPad-PS4, a port of AnyPad PS5 by
- * elmonomalvad0, https://codeberg.org/elmonomalva0/Any-Pad-ps5) and never
- * published there; the original is kept verbatim in
- * docs/research/anypad_gip.c.orig (see NOTICE). AnyPad is GPL-3.0-or-later,
- * and so is this file. The protocol knowledge it encodes
+ * Derived from AnyPad PS4's src/gip.c (the original is kept verbatim in
+ * docs/research/anypad_gip.c.orig). AnyPad PS4 is a port of AnyPad PS5 by
+ * elmonomalvad0 (https://codeberg.org/elmonomalva0/Any-Pad-ps5); both are
+ * GPL-3.0-or-later, and so is this file. The protocol knowledge it encodes
  * comes from Linux's xpad and xone and from SDL.
  *
  * Changes for XPadMac:
@@ -19,11 +17,11 @@
  *    stdio, so the file builds for DriverKit as for the host;
  *  - a pad's Hello is answered with an identification request first, as
  *    SDL, xone and Windows do (AnyPad and Linux's xpad skip it), and the
- *    bring-up follows the pad's answer or 100 ms of silence: a third-party
- *    dock dropped out of GIP 1.35 s after AnyPad's bring-up
- *    alone (docs/research/gip_bringup_capture.log);
- *  - pads of VID 0x3537 (a vendor quirk), and any with GIP_OPT_AUTH, are
- *    authenticated as xone does it (gip_auth.c): its Host Hello takes the place of the "security
+ *    bring-up follows the pad's answer or 100 ms of silence: the GameSir
+ *    dock 3537:1004 dropped out of GIP 1.35 s after AnyPad's bring-up alone
+ *    (docs/research/capture_gip_async_plain.log);
+ *  - GameSir pads (and any with GIP_OPT_AUTH) are authenticated as xone
+ *    does it (gip_auth.c): its Host Hello takes the place of the "security
  *    complete" frame in the bring-up, gip.c sends the long host messages in
  *    chunks as the pad acknowledges them and reassembles the pad's, and
  *    "complete" follows the pad's verified Finished value, or a failure or
@@ -69,7 +67,7 @@
 #define INPUT_BASE_LEN   14
 /* Series X|S layout: the Share byte sits 18 bytes from the payload's end
  * (Linux xpad's MAP_SHARE_BUTTON and xone's GIP_GP_BTN_SHARE_OFFSET: p14
- * for a 32-byte payload, p18 for 36), or 26
+ * for a 32-byte payload such as the GameSir G7 Pro's, p18 for 36), or 26
  * from it on firmware that appends dynamic latency input (xone's DLI
  * offset). gip.c reads no metadata, so the DLI case is told by its one
  * known length: 44 bytes (Series X|S firmware 5.5+), Share at p18, as SDL
@@ -138,9 +136,9 @@ static int tx(gip_t *g, const char *what, const uint8_t *p, int len, long now, g
 
 static int is(const gip_t *g, uint16_t vid, uint16_t pid) { return g->vid == vid && g->pid == pid; }
 
-/* Vendor quirk: VID 0x3537 receivers (and the 366c:0005) announce only
- * once their controller is linked: the host waits for them however long it
- * takes (xone; xpad's FLAG_DELAY_INIT). */
+/* GameSir receivers (and the 366c:0005) announce only once their controller
+ * is linked: the host waits for them however long it takes (xone; xpad's
+ * FLAG_DELAY_INIT). */
 static int waits_for_hello(const gip_t *g)
 {
     return g->vid == 0x3537 || is(g, 0x366C, 0x0005);

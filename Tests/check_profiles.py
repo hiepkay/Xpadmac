@@ -10,9 +10,9 @@ run only if its provisioning profile
      team device record made from the Hardware UUID gives profiles AMFI
      rejects with "No matching profile found";
   2. grants every restricted entitlement the code is signed with. One the
-     profile lacks (a DriverKit capability not yet turned on for the
-     dext's App ID in the developer portal) makes AMFI refuse the whole
-     binary.
+     profile lacks (say com.apple.developer.driverkit.transport.hid before
+     the portal has it for the dext's App ID) makes AMFI refuse the whole
+     binary: for the one-process dext, USB and GIP as well as Bluetooth.
 
 Usage: check_profiles.py BUNDLE|PROFILE...
 
@@ -37,10 +37,9 @@ import sys
 UNRESTRICTED = "com.apple.security."
 
 HINTS = {
-    "com.apple.developer.driverkit.transport.usb":
-        "turn on \"DriverKit USB Transport (development)\" for the dext's App ID in the developer portal",
-    "com.apple.developer.driverkit.family.hid.device":
-        "turn on \"DriverKit Family HID Device (development)\" for the dext's App ID in the developer portal",
+    "com.apple.developer.driverkit.transport.hid":
+        "turn on \"DriverKit Transport HID (development)\" for the dext's App ID in the developer portal, "
+        "or build without the Bluetooth personality: make build XPAD_BT=0",
 }
 
 

@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
-"""Checks the dext's entitlements against what the driver needs.
+"""Checks the dext's two entitlements files against each other.
 
-The dext is signed with Driver/XPadDriver.entitlements. It must carry the
-DriverKit development entitlements the driver uses (driverkit,
-transport.usb for any vendor, family.hid.device) plus the sandbox, and
-nothing else: every restricted entitlement has to be granted by the
-dext's provisioning profile, and AMFI refuses the whole dext when one is
-not. In particular it must not ask for transport.hid, since
-Driver/Info.plist matches no IOHIDInterface.
+`make build` signs the dext with Driver/XPadDriver.entitlements;
+`make build XPAD_BT=0` with Driver/XPadDriver-noBT.entitlements (and drops
+the XPadGameSirBT personality), for a profile that does not grant
+com.apple.developer.driverkit.transport.hid yet. The second must be the
+first without that key, so the two builds differ in Bluetooth only, and
+the first must have it, since Driver/Info.plist matches an IOHIDInterface.
 
-    check_entitlements.py Driver/XPadDriver.entitlements Driver/Info.plist
+    check_entitlements.py Driver/XPadDriver.entitlements Driver/XPadDriver-noBT.entitlements Driver/Info.plist
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
 import plistlib
 import sys
 
-WANT = {
-    "com.apple.developer.driverkit": True,
-    "com.apple.developer.driverkit.transport.usb": [{"idVendor": "*"}],
-    "com.apple.developer.driverkit.family.hid.device": True,
-    "com.apple.security.app-sandbox": True,
-}
+HID = "com.apple.developer.driverkit.transport.hid"
 
 
 def load(path):
@@ -30,25 +24,28 @@ def load(path):
 
 
 def main(args):
-    if len(args) != 2:
+    if len(args) != 3:
         sys.exit(__doc__)
-    ents, info = (load(p) for p in args)
+    full, nobt, info = (load(p) for p in args)
     errors = []
-    for key, value in WANT.items():
-        if ents.get(key) != value:
-            errors.append(f"{args[0]}: {key} is {ents.get(key)!r}, not {value!r}")
-    extra = sorted(set(ents) - set(WANT))
-    if extra:
-        errors.append(f"{args[0]}: unexpected entitlements {extra} (each must be in the profile)")
-    hid = sorted(n for n, p in (info.get("IOKitPersonalities") or {}).items()
-                 if p.get("IOProviderClass") == "IOHIDInterface")
-    if hid:
-        errors.append(f"{args[1]}: IOHIDInterface personalities {hid} need transport.hid")
+    hid_personalities = sorted(n for n, p in (info.get("IOKitPersonalities") or {}).items()
+                               if p.get("IOProviderClass") == "IOHIDInterface")
+    if full.get(HID) is not True:
+        errors.append(f"{args[0]}: no {HID} = true, but {args[2]} matches an IOHIDInterface "
+                      f"({', '.join(hid_personalities) or 'none'})")
+    if not hid_personalities:
+        errors.append(f"{args[2]}: no IOHIDInterface personality (XPadGameSirBT)")
+    if HID in nobt:
+        errors.append(f"{args[1]}: has {HID}")
+    want = {k: v for k, v in full.items() if k != HID}
+    if nobt != want:
+        diff = sorted(set(want) ^ set(nobt) | {k for k in want.keys() & nobt.keys() if want[k] != nobt[k]})
+        errors.append(f"{args[1]}: differs from {args[0]} by more than {HID}: {diff}")
     if errors:
         for line in errors:
             print("entitlements: " + line, file=sys.stderr)
         return 1
-    print(f"entitlements: {len(WANT)} keys, as the driver needs")
+    print(f"entitlements: XPAD_BT=0 drops only {HID} ({len(want)} other keys the same)")
     return 0
 
 

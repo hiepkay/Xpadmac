@@ -71,9 +71,9 @@ kern_return_t XPadCreateBuffer(uint64_t direction, uint64_t length,
 /* Cancel a timer source or an action, and drop the caller's reference only
  * once the cancellation has run. Cancel() completes asynchronously on the
  * object's queue; releasing the object before that (in free(), say) makes
- * the cancel callout touch freed memory, which crashes the
- * driver process (TimerDispatchSourceWasCanceled) whenever it outlives
- * the stopped service. *object is set to NULL;
+ * the cancel callout touch freed memory. With IOUserServerOneProcess the
+ * process outlives a stopped service, so that crashed the whole driver
+ * (TimerDispatchSourceWasCanceled) on every unplug. *object is set to NULL;
  * safe on NULL. */
 void XPadCancelTimer(IOTimerDispatchSource **timer);
 void XPadCancelAction(OSAction **action);
@@ -81,7 +81,7 @@ void XPadCancelAction(OSAction **action);
 /* ---- the published identity ------------------------------------------------- */
 
 struct XPadIdentity {
-    const char *source;             /* diagnostics: "GIP vvvv:pppp", "X360 vvvv:pppp" */
+    const char *source;             /* diagnostics: "GameSir 3537:1022", "GIP 3537:1004" */
     uint64_t    locationID;         /* 0 if unknown */
     const char *serial;             /* the pad's own serial number, or NULL */
     uint32_t    reportIntervalUs;   /* used only when `base` has no ReportInterval; 0 = none */

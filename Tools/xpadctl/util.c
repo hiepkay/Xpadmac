@@ -170,7 +170,7 @@ int xpadctl_usage_error(const char *cmd, const char *fmt, ...)
     va_start(ap, fmt);
     vfprintf(stderr, fmt, ap);
     va_end(ap);
-    fprintf(stderr, "\n(see: xpadctl help)\n");
+    fprintf(stderr, "\n(xem: xpadctl help)\n");
     return 2;
 }
 
@@ -222,7 +222,7 @@ void xpadctl_format_state(const xpad_state *s, char *out, size_t out_max)
         k += (size_t)n;
         any = 1;
     }
-    snprintf(out, out_max, "buttons[%s] LX=%5u LY=%5u RX=%5u RY=%5u LT=%4u RT=%4u",
+    snprintf(out, out_max, "n\xc3\xbat[%s] LX=%5u LY=%5u RX=%5u RY=%5u LT=%4u RT=%4u",
              any ? btn : "-", s->lx, s->ly, s->rx, s->ry, s->lt, s->rt);
 }
 

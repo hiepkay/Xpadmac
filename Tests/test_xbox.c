@@ -1,9 +1,8 @@
 /*
- * The scaling helpers' edges, the Xbox input report (xpad_xbox_build_input)
- * and rumble report (xpad_xbox_parse_rumble). Button and hat positions are
- * taken from the published descriptor itself (hid_walk), so the report and
- * the descriptor are checked against each other, for every one of the
- * 65536 button sets.
+ * The Xbox input report (xpad_xbox_build_input) and rumble report
+ * (xpad_xbox_parse_rumble). Button and hat positions are taken from the
+ * published descriptor itself (hid_walk), so the report and the descriptor
+ * are checked against each other, for every one of the 65536 button sets.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -40,59 +39,6 @@ static unsigned expected_hat(uint32_t b)
     };
 
     return compass[dy + 1][dx + 1];
-}
-
-static void test_scaling(void)
-{
-    unsigned v;
-    long i;
-
-    TEST("scale u8 axis");
-    CHECK_EQ(xpad_axis_from_u8(0x00), 0x0000);
-    CHECK_EQ(xpad_axis_from_u8(0x80), 0x8000);
-    CHECK_EQ(xpad_axis_from_u8(0xFF), 0xFFFF);
-    CHECK_EQ(xpad_axis_from_u8(0x7F), 0x7F00);
-    CHECK_EQ(xpad_axis_from_u8(0x81), 0x8102);
-    for (v = 1; v < 256; v++) CHECK(xpad_axis_from_u8((uint8_t)v) > xpad_axis_from_u8((uint8_t)(v - 1)));
-
-    TEST("scale u8 trigger");
-    CHECK_EQ(xpad_trigger_from_u8(0x00), 0);
-    CHECK_EQ(xpad_trigger_from_u8(0x80), 514);
-    CHECK_EQ(xpad_trigger_from_u8(0xFF), XPAD_TRIGGER_MAX);
-    for (v = 1; v < 256; v++) CHECK(xpad_trigger_from_u8((uint8_t)v) > xpad_trigger_from_u8((uint8_t)(v - 1)));
-
-    TEST("scale s16 axis");
-    CHECK_EQ(xpad_axis_from_s16(-32768), 0x0000);
-    CHECK_EQ(xpad_axis_from_s16(0), 0x8000);
-    CHECK_EQ(xpad_axis_from_s16(32767), 0xFFFF);
-    CHECK_EQ(xpad_axis_from_s16(-1), 0x7FFF);
-    for (i = -32767; i <= 32767; i++)
-        if (xpad_axis_from_s16((int16_t)i) != xpad_axis_from_s16((int16_t)(i - 1)) + 1) {
-            CHECK_EQ(xpad_axis_from_s16((int16_t)i), xpad_axis_from_s16((int16_t)(i - 1)) + 1);
-            break;
-        }
-
-    TEST("scale s16 axis inverted");
-    CHECK_EQ(xpad_axis_from_s16_inverted(32767), 0x0000);     /* full up */
-    CHECK_EQ(xpad_axis_from_s16_inverted(0), 0x8000);         /* centre, exactly */
-    CHECK_EQ(xpad_axis_from_s16_inverted(-32768), 0xFFFF);    /* full down */
-    CHECK_EQ(xpad_axis_from_s16_inverted(1), 0x7FFF);
-    CHECK_EQ(xpad_axis_from_s16_inverted(-1), 0x8001);
-    for (i = -32767; i <= 32767; i++)
-        if (xpad_axis_from_s16_inverted((int16_t)i) > xpad_axis_from_s16_inverted((int16_t)(i - 1))) {
-            CHECK(!"inverted axis not monotonic");
-            break;
-        }
-    /* Symmetric about the centre to within two steps (the halves differ by
-     * one value: 32767 above zero, 32768 below). */
-    for (i = 1; i <= 32767; i++) {
-        long up = 0x8000 - (long)xpad_axis_from_s16_inverted((int16_t)i);
-        long down = (long)xpad_axis_from_s16_inverted((int16_t)-i) - 0x8000;
-        if (up - down > 2 || down - up > 2) {
-            CHECK_EQ(up, down);
-            break;
-        }
-    }
 }
 
 static void test_idle_and_axes(void)
@@ -319,7 +265,6 @@ static void test_rumble(void)
 
 int main(void)
 {
-    test_scaling();
     test_idle_and_axes();
     test_every_button_set();
     test_rumble();

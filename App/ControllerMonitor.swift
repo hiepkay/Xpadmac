@@ -4,10 +4,8 @@
 //
 //  Live view of what the GameController framework sees: the controllers it
 //  lists, their extended-gamepad input, and a rumble test through Core Haptics.
-//  If XPadMac's driver works, a GIP or XInput pad shows up here as an
+//  If XPadMac's driver works, a GameSir / GIP pad shows up here as an
 //  "Xbox Wireless Controller".
-//
-//  SPDX-License-Identifier: GPL-3.0-or-later
 //
 
 import Combine
@@ -57,7 +55,7 @@ final class ControllerMonitor {
 final class ConnectedController: Identifiable {
     enum RumbleState: Equatable {
         case idle
-        /// The step playing now ("Left motor"...), its number and the count.
+        /// The step playing now ("Motor trái"...), its number and the count.
         case playing(step: String, index: Int, count: Int)
         case failed(String)
 
@@ -88,17 +86,17 @@ final class ConnectedController: Identifiable {
 
     /// The rumble test, in order: each motor on its own, then all of them.
     private static let rumbleSteps: [(locality: GCHapticsLocality, name: String)] = [
-        (.leftHandle, String(localized: "Left motor")),
-        (.rightHandle, String(localized: "Right motor")),
-        (.leftTrigger, String(localized: "Left trigger")),
-        (.rightTrigger, String(localized: "Right trigger")),
-        (.all, String(localized: "All")),
+        (.leftHandle, "Motor trái"),
+        (.rightHandle, "Motor phải"),
+        (.leftTrigger, "Cò trái"),
+        (.rightTrigger, "Cò phải"),
+        (.all, "Tất cả"),
     ]
 
     init(controller: GCController) {
         id = ObjectIdentifier(controller)
         self.controller = controller
-        name = controller.vendorName ?? String(localized: "Unnamed controller")
+        name = controller.vendorName ?? "Tay cầm không tên"
         category = controller.productCategory
         profile = Self.describeProfile(of: controller)
 
@@ -133,7 +131,7 @@ final class ConnectedController: Identifiable {
     func rumbleTest() {
         guard !rumbleState.isPlaying else { return }
         guard let haptics = controller.haptics else {
-            rumbleState = .failed(String(localized: "This controller does not support rumble through GameController."))
+            rumbleState = .failed("Tay cầm này không hỗ trợ rung qua GameController.")
             return
         }
         let supported = haptics.supportedLocalities
@@ -160,7 +158,7 @@ final class ConnectedController: Identifiable {
     /// Starts one continuous 1 s haptic on `locality`; nil, or why it failed.
     private func playRumbleStep(haptics: GCDeviceHaptics, locality: GCHapticsLocality) -> String? {
         guard let engine = haptics.createEngine(withLocality: locality) else {
-            return String(localized: "could not create a haptic engine.")
+            return "không tạo được haptic engine."
         }
         do {
             try engine.start()
@@ -192,13 +190,13 @@ final class ConnectedController: Identifiable {
 
     private static func describeProfile(of controller: GCController) -> String {
         guard let gamepad = controller.extendedGamepad else {
-            return controller.microGamepad != nil ? String(localized: "Micro gamepad") : String(localized: "No gamepad profile")
+            return controller.microGamepad != nil ? "Micro gamepad" : "Không có hồ sơ gamepad"
         }
         switch gamepad {
         case is GCXboxGamepad: return "Xbox (GCXboxGamepad)"
         case is GCDualSenseGamepad: return "DualSense (GCDualSenseGamepad)"
         case is GCDualShockGamepad: return "DualShock 4 (GCDualShockGamepad)"
-        default: return String(localized: "Extended gamepad")
+        default: return "Extended gamepad"
         }
     }
 }

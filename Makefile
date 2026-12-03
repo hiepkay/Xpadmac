@@ -5,35 +5,24 @@
 #   make project          generate XPadMac.xcodeproj from project.yml (xcodegen)
 #   make build-unsigned   build the app + driver with no signing (any Mac, no account)
 #   make build            build signed (Apple Development), registering this Mac and
-#                         creating the profiles as needed: needs your own TEAM and PREFIX
+#                         creating the profiles as needed: needs an Xcode account in TEAM
 #   make check-product    check the built app's embedded dext and its personalities
 #   make install          copy the built app to /Applications/XPadMac.app and open it
 #   make uninstall        remove /Applications/XPadMac.app
 #   make clean            remove build products
 #
-# TEAM (DEVELOPMENT_TEAM) and PREFIX (bundle ID prefix, ends with a dot) come
-# from Config.xcconfig, overridden by Config.local.xcconfig (git-ignored: put
-# your own team and prefix there), or from the command line / environment:
-#   make build TEAM=ABCDE12345 PREFIX=com.yourname.
-# Also overridable: CONFIG (Debug or Release), BUILD_NUMBER (CFBundleVersion of
-# `make build`), APP_PROFILE (sign the app with this portal profile; see
-# Config.xcconfig), APP_DEVID_PROFILE (re-sign the app with this installed
-# Developer ID profile).
+# Overridable: TEAM (DEVELOPMENT_TEAM), PREFIX (bundle ID prefix, ends with a dot),
+# CONFIG (Debug or Release), BUILD_NUMBER (CFBundleVersion of `make build`),
+# APP_PROFILE (sign the app with this portal profile; see Config.xcconfig),
+# APP_DEVID_PROFILE (re-sign the app with this installed Developer ID profile),
+# XPAD_BT (1, the default: with the Bluetooth personality and transport.hid;
+# 0: without both, for a dext profile that does not grant transport.hid yet),
+# e.g.  make build TEAM=ABCDE12345 PREFIX=com.example.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-# The last `NAME = value` line for NAME in Config.xcconfig, then in
-# Config.local.xcconfig if it exists (comments and blank values allowed).
-xcconfig_value = $(strip $(shell sed -n 's|^[[:space:]]*$(1)[[:space:]]*=[[:space:]]*\([^/[:space:]]*\).*|\1|p' \
-                     Config.xcconfig $(wildcard Config.local.xcconfig) 2>/dev/null | tail -n 1))
-ifeq ($(origin TEAM),undefined)
-TEAM := $(call xcconfig_value,DEVELOPMENT_TEAM)
-endif
-ifeq ($(origin PREFIX),undefined)
-PREFIX := $(call xcconfig_value,BUNDLE_ID_PREFIX)
-endif
-PLACEHOLDER_PREFIX := com.example.
-override PREFIX := $(or $(PREFIX),$(PLACEHOLDER_PREFIX))
+TEAM    ?=
+PREFIX  ?= com.example.
 CONFIG  ?= Debug
 # sysextd replaces an installed system extension only when the new one has
 # another version ("activateDecision found existing entry of same version"
@@ -59,26 +48,24 @@ APP         := $(PRODUCTS)/XPadMac.app
 DEXT        := $(APP)/Contents/Library/SystemExtensions/$(PREFIX)xpadmac.driver.dext
 INSTALL_APP := /Applications/XPadMac.app
 
-XCODEBUILD_FLAGS := -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIG) \
-                    -derivedDataPath $(DERIVED) -destination 'generic/platform=macOS'
+# The GameSir's Bluetooth personality needs the dext signed with
+# com.apple.developer.driverkit.transport.hid, and AMFI refuses the whole
+# dext, USB and GIP included, when its profile does not grant it
+# (check-profiles says so). XPAD_BT=0 builds without both (Config.xcconfig).
+XPAD_BT ?= 1
+ifneq ($(filter-out 0 1,$(XPAD_BT)),)
+$(error XPAD_BT must be 0 or 1, not '$(XPAD_BT)')
+endif
 
-# TEAM and PREFIX reach xcodebuild through build/make.xcconfig, which
-# Config.xcconfig includes last, not as command-line build settings: with
-# BUNDLE_ID_PREFIX overridden on the command line, Xcode builds the dext under
-# the new name but embeds it under the xcconfig's ("no such file").
-MAKE_XCCONFIG := build/make.xcconfig
-define write_make_xcconfig
-	@mkdir -p $(dir $(MAKE_XCCONFIG))
-	@printf '%s\n' '// Written by make (see Makefile): the TEAM and PREFIX of the last build.' \
-	    'DEVELOPMENT_TEAM = $(TEAM)' 'BUNDLE_ID_PREFIX = $(PREFIX)' > $(MAKE_XCCONFIG)
-endef
+XCODEBUILD_FLAGS := -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIG) \
+                    -derivedDataPath $(DERIVED) -destination 'generic/platform=macOS' \
+                    DEVELOPMENT_TEAM=$(TEAM) BUNDLE_ID_PREFIX=$(PREFIX) XPAD_BT=$(XPAD_BT)
 
 .DEFAULT_GOAL := help
-.PHONY: help test tool project build-unsigned build check-signing check-product check-profiles install uninstall clean
+.PHONY: help test tool project build-unsigned build check-product check-profiles install uninstall clean
 
 help:
-	@sed -n '3,23p' $(firstword $(MAKEFILE_LIST)) | sed 's/^# \{0,1\}//'
-	@echo "Now: TEAM=$(or $(TEAM),(none)) PREFIX=$(PREFIX) CONFIG=$(CONFIG)"
+	@sed -n '3,20p' $(firstword $(MAKEFILE_LIST)) | sed 's/^# \{0,1\}//'
 
 test:
 	$(MAKE) -C Tests
@@ -92,7 +79,6 @@ project:
 	$(XCODEGEN) generate --spec project.yml
 
 build-unsigned: project
-	$(write_make_xcconfig)
 	$(XCODEBUILD) $(XCODEBUILD_FLAGS) CODE_SIGNING_ALLOWED=NO build
 	@$(MAKE) --no-print-directory check-product
 	@echo "Built (unsigned): $(APP)"
@@ -103,32 +89,12 @@ APP_PROFILE ?=
 APP_DEVID_PROFILE ?=
 APP_SIGNING := $(if $(APP_PROFILE),XPAD_APP_SIGN_STYLE=Manual XPAD_APP_PROFILE="$(APP_PROFILE)")
 
-# A signed build needs your own team, and a prefix of your own: an App ID is
-# unique across all teams, so com.example.xpadmac is not yours to register.
-check-signing:
-	@if [ -z "$(TEAM)" ]; then \
-	  echo "error: no Apple Developer team set (DEVELOPMENT_TEAM is empty)." >&2; \
-	  echo "  Put your Team ID and bundle ID prefix in Config.local.xcconfig (git-ignored):" >&2; \
-	  echo "      DEVELOPMENT_TEAM = ABCDE12345" >&2; \
-	  echo "      BUNDLE_ID_PREFIX = com.yourname." >&2; \
-	  echo "  or run: make build TEAM=ABCDE12345 PREFIX=com.yourname." >&2; \
-	  echo "  (make build-unsigned needs neither, but its driver cannot be installed.)" >&2; \
-	  exit 1; \
-	fi
-	@if [ "$(PREFIX)" = "$(PLACEHOLDER_PREFIX)" ]; then \
-	  echo "error: BUNDLE_ID_PREFIX is the placeholder $(PLACEHOLDER_PREFIX): set your own (it ends with a dot)" >&2; \
-	  echo "  in Config.local.xcconfig (BUNDLE_ID_PREFIX = com.yourname.) or run make build PREFIX=com.yourname." >&2; \
-	  exit 1; \
-	fi
-	@case "$(PREFIX)" in *.) ;; *) echo "error: PREFIX '$(PREFIX)' must end with a dot" >&2; exit 1 ;; esac
-
-build: check-signing project
-	$(write_make_xcconfig)
+build: project
 	$(XCODEBUILD) $(XCODEBUILD_FLAGS) $(APP_SIGNING) CURRENT_PROJECT_VERSION=$(BUILD_NUMBER) \
 	    -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 	$(if $(APP_DEVID_PROFILE),$(PYTHON) -I Tools/resign-app.py "$(APP)" "$(APP_DEVID_PROFILE)" $(TEAM))
 	@$(MAKE) --no-print-directory check-product check-profiles
-	@echo "Built (signed for team $(TEAM), build $(BUILD_NUMBER)): $(APP)"
+	@echo "Built (signed for team $(TEAM), build $(BUILD_NUMBER), XPAD_BT=$(XPAD_BT)): $(APP)"
 
 # AMFI runs code with restricted entitlements (the app's system-extension
 # install, the dext's DriverKit ones) only if its profile lists this Mac by
@@ -141,7 +107,7 @@ check-profiles:
 # personalities must still be ones IOUSBHostFamily can match.
 check-product:
 	@test -f "$(DEXT)/Info.plist" || { echo "No $(DEXT) in the app bundle." >&2; exit 1; }
-	@$(PYTHON) -I Tests/check_personalities.py "$(DEXT)/Info.plist"
+	@$(PYTHON) -I Tests/check_personalities.py $(if $(filter 0,$(XPAD_BT)),--no-bt) "$(DEXT)/Info.plist"
 
 # macOS activates a system extension only from an app in /Applications, and
 # only from one signed with a provisioning profile (an Apple Development
@@ -157,11 +123,10 @@ install:
 	ditto "$(APP)" "$(INSTALL_APP)"
 	open "$(INSTALL_APP)"
 
-# Removing the app does not remove an activated driver: turn it off in the app
-# first (XPadMac > Driver, switch off, "Turn Off Driver"); deactivation needs
-# the app, SIP stays on.
+# Removing the app does not remove an activated driver: press "Gỡ cài đặt" /
+# Uninstall in the app first (deactivation needs the app, SIP stays on).
 uninstall:
-	@echo "Deactivate the driver first: XPadMac > Driver, turn the switch off and confirm with \"Turn Off Driver\"."
+	@echo "Deactivate the driver first: XPadMac > Trình điều khiển > \"Gỡ cài đặt\" (Uninstall)."
 	rm -rf "$(INSTALL_APP)"
 
 clean:

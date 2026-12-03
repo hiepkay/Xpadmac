@@ -5,8 +5,6 @@
 //  The Controllers section: every controller GameController lists, with a
 //  live view of its extended-gamepad input and a rumble test.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import SwiftUI
 
@@ -17,14 +15,14 @@ struct ControllersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 SectionHeader(
-                    title: "Controllers",
-                    subtitle: "The controllers GameController (the macOS game framework) sees. While the driver works, an Xbox One (GIP) or Xbox 360 (XInput) controller shows up here as an Xbox Wireless Controller.")
+                    title: "Tay cầm",
+                    subtitle: "Những tay cầm mà GameController (framework game của macOS) đang thấy. Khi driver hoạt động, tay cầm GameSir / Xbox One hiện ra ở đây là Xbox Wireless Controller.")
 
                 if monitor.controllers.isEmpty {
                     ContentUnavailableView {
-                        Label("No Controllers", systemImage: "gamecontroller")
+                        Label("Chưa thấy tay cầm nào", systemImage: "gamecontroller")
                     } description: {
-                        Text("Plug in a controller. If it still does not show up, open \"USB Diagnostics\" to see which driver has the device.")
+                        Text("Cắm tay cầm vào máy. Nếu nó vẫn không hiện ra, xem mục \"Chẩn đoán USB\" để biết driver nào đang nhận thiết bị.")
                     }
                     .frame(maxWidth: .infinity, minHeight: 260)
                 } else {
@@ -35,7 +33,7 @@ struct ControllersView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Controllers")
+        .navigationTitle("Tay cầm")
     }
 }
 
@@ -44,14 +42,14 @@ private struct ControllerCard: View {
     let controller: ConnectedController
 
     var body: some View {
-        Card(verbatim: controller.name, systemImage: "gamecontroller.fill", tint: .accentColor) {
+        Card(title: controller.name, systemImage: "gamecontroller.fill", tint: .accentColor) {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
                 GridRow {
-                    Text("Category").foregroundStyle(.secondary)
+                    Text("Loại").foregroundStyle(.secondary)
                     Text(controller.category)
                 }
                 GridRow {
-                    Text("Profile").foregroundStyle(.secondary)
+                    Text("Hồ sơ").foregroundStyle(.secondary)
                     Text(controller.profile)
                 }
             }
@@ -61,7 +59,7 @@ private struct ControllerCard: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             } else {
-                Text("This controller has no extended gamepad profile, so there is no live view.")
+                Text("Tay cầm này không có hồ sơ extended gamepad nên không xem trực tiếp được.")
                     .foregroundStyle(.secondary)
             }
 
@@ -69,20 +67,20 @@ private struct ControllerCard: View {
                 Button {
                     controller.rumbleTest()
                 } label: {
-                    Label("Test Rumble", systemImage: "waveform")
+                    Label("Thử rung", systemImage: "waveform")
                 }
                 .disabled(!controller.supportsRumble || controller.rumbleState.isPlaying)
-                .help("Rumbles the left motor, right motor, left trigger, right trigger, then all of them, 1 second each")
+                .help("Rung lần lượt motor trái, motor phải, cò trái, cò phải rồi tất cả, mỗi lượt 1 giây")
 
                 switch controller.rumbleState {
                 case .idle:
                     if !controller.supportsRumble {
-                        Text("GameController reports no rumble support for this controller.")
+                        Text("GameController không báo khả năng rung cho tay cầm này.")
                             .foregroundStyle(.secondary)
                     }
                 case .playing(let step, let index, let count):
                     ProgressView().controlSize(.small)
-                    Text("Rumbling: \(step) (\(index)/\(count))").foregroundStyle(.secondary)
+                    Text("Đang rung: \(step) (\(index)/\(count))").foregroundStyle(.secondary)
                 case .failed(let reason):
                     Label(reason, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(.orange)
@@ -145,7 +143,7 @@ private struct ButtonCap: View {
     var color: Color = .accentColor
 
     var body: some View {
-        Text(verbatim: label)
+        Text(label)
             .font(.caption.weight(.semibold))
             .lineLimit(1)
             .frame(width: width, height: 26)
@@ -153,7 +151,7 @@ private struct ButtonCap: View {
             .background(pressed ? color : Color.secondary.opacity(0.15),
                         in: Capsule())
             .opacity(available ? 1 : 0.35)
-            .help(available ? label : String(localized: "\(label): this controller has no such button"))
+            .help(available ? label : "\(label): tay cầm không có nút này")
     }
 }
 
@@ -164,7 +162,7 @@ private struct TriggerBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(verbatim: label).font(.caption.weight(.semibold)).frame(width: 22, alignment: .leading)
+            Text(label).font(.caption.weight(.semibold)).frame(width: 22, alignment: .leading)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.secondary.opacity(0.15))
                 Capsule()
@@ -172,7 +170,7 @@ private struct TriggerBar: View {
                     .frame(width: 120 * CGFloat(min(max(value, 0), 1)))
             }
             .frame(width: 120, height: 10)
-            Text(verbatim: "\(Int((value * 100).rounded()))%")
+            Text("\(Int((value * 100).rounded()))%")
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .frame(width: 38, alignment: .trailing)
@@ -218,7 +216,7 @@ private struct StickView: View {
             .font(.caption2.monospacedDigit())
             .foregroundStyle(.secondary)
             if !clickable {
-                Text("no stick click").font(.caption2).foregroundStyle(.tertiary)
+                Text("không có nút bấm cần").font(.caption2).foregroundStyle(.tertiary)
             }
         }
     }
@@ -285,7 +283,7 @@ private struct FaceButtons: View {
 
     private func face(_ label: String, _ button: PadButton, _ color: Color) -> some View {
         let pressed = pad.isPressed(button)
-        return Text(verbatim: label)
+        return Text(label)
             .font(.callout.weight(.bold))
             .frame(width: 32, height: 32)
             .foregroundStyle(pressed ? Color.white : color)

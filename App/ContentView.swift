@@ -5,8 +5,6 @@
 //  Main window: a sidebar with the sections (Driver, Controllers, Polling
 //  rate, Diagnostics) and the selected section on the right.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import SwiftUI
 
@@ -18,10 +16,10 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var title: String {
         switch self {
-        case .driver: String(localized: "Driver")
-        case .controllers: String(localized: "Controllers")
-        case .pollingRate: String(localized: "Polling Rate")
-        case .diagnostics: String(localized: "USB Diagnostics")
+        case .driver: "Trình điều khiển"
+        case .controllers: "Tay cầm"
+        case .pollingRate: "Tần số báo cáo"
+        case .diagnostics: "Chẩn đoán USB"
         }
     }
 
@@ -88,42 +86,23 @@ struct ContentView: View {
 
 /// A titled, rounded panel used by every section.
 struct Card<Content: View>: View {
-    let title: Text
+    let title: String
     var systemImage: String?
     /// Colour of the title icon (secondary when nil).
     var tint: Color?
     @ViewBuilder var content: Content
 
-    /// A fixed title, looked up in Localizable.xcstrings.
-    init(title: LocalizedStringKey, systemImage: String? = nil, tint: Color? = nil,
-         @ViewBuilder content: () -> Content) {
-        self.init(title: Text(title), systemImage: systemImage, tint: tint, content: content)
-    }
-
-    /// A title shown as it is (a device name, or a string already localized).
-    init(verbatim title: String, systemImage: String? = nil, tint: Color? = nil,
-         @ViewBuilder content: () -> Content) {
-        self.init(title: Text(verbatim: title), systemImage: systemImage, tint: tint, content: content)
-    }
-
-    private init(title: Text, systemImage: String?, tint: Color?, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.systemImage = systemImage
-        self.tint = tint
-        self.content = content()
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if let systemImage {
                 Label {
-                    title
+                    Text(title)
                 } icon: {
                     Image(systemName: systemImage).foregroundStyle(tint ?? Color.secondary)
                 }
                 .font(.headline)
             } else {
-                title.font(.headline)
+                Text(title).font(.headline)
             }
             content
         }
@@ -136,8 +115,8 @@ struct Card<Content: View>: View {
 
 /// A section header: big title and an explanatory line.
 struct SectionHeader: View {
-    let title: LocalizedStringKey
-    let subtitle: LocalizedStringKey
+    let title: String
+    let subtitle: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

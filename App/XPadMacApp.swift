@@ -5,8 +5,6 @@
 //  Host app for the XPadDriver DriverKit extension: installs / removes the
 //  driver, shows what GameController sees, and lists the matching USB devices.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import SwiftUI
 

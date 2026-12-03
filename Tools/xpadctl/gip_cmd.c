@@ -2,7 +2,7 @@
  * xpadctl gip — a userspace GIP host on libusb (built only WITH_LIBUSB=1).
  *
  * The USB side follows docs/research/probe4_userspace_gip.c, the probe that
- * first brought a third-party GIP pad up on macOS; the protocol is
+ * first brought a GameSir G7 Pro (3537:1004) up on this Mac; the protocol is
  * Shared/gip.c, the same state machine the driver runs, and the decoded
  * xpad_state is printed whenever it changes.
  *
@@ -76,8 +76,8 @@ static struct {
 
 /* ---- finding the pad ------------------------------------------------------- */
 
-static const uint16_t gip_vendors[] = { 0x045E, 0x2DC8, 0x3537, 0x0F0D, 0x2E24, 0x0738,
-                                        0x0E6F, 0x24C6, 0x20D6, 0x1532, 0x10F5, 0x366C };
+static const uint16_t gip_vendors[] = { 0x3537, 0x045E, 0x0E6F, 0x24C6, 0x20D6, 0x0F0D,
+                                        0x1532, 0x2DC8, 0x10F5, 0x2E24, 0x0738, 0x366C };
 
 static int candidate_ids(const gip_args *a, uint16_t vid, uint16_t pid)
 {
@@ -173,7 +173,7 @@ static void LIBUSB_CALL out_cb(struct libusb_transfer *t)
     U.out_pending--;
     if (t->status != LIBUSB_TRANSFER_COMPLETED) {
         U.tx_failed++;
-        xpad_log("tx failed (status %d)", t->status);
+        xpad_log("tx thất bại (status %d)", t->status);
     }
     /* LIBUSB_TRANSFER_FREE_BUFFER | FREE_TRANSFER: libusb frees both. */
 }
@@ -212,7 +212,7 @@ static void on_frame(const uint8_t *buf, int len)
     if (U.raw_left != 0) {
         hexlog("rx", buf, len);
         if (U.raw_left > 0 && --U.raw_left == 0)
-            xpad_log("(printed the first %d raw frames; --raw prints all)", RAW_FRAMES_DEFAULT);
+            xpad_log("(đã in %d khung thô đầu tiên; --raw để in tất cả)", RAW_FRAMES_DEFAULT);
     }
     r = gip_receive(&U.g, buf, len, now, &U.st, snd, NULL);
     if ((r & GIP_RX_STATE) && (!U.have_shown || xpadctl_state_changed(&U.st, &U.shown, AXIS_DEADBAND))) {
@@ -239,7 +239,7 @@ static void LIBUSB_CALL in_cb(struct libusb_transfer *t)
         on_frame(t->buffer, t->actual_length);
         break;
     case LIBUSB_TRANSFER_NO_DEVICE:
-        xpad_log("rx status %d: device gone", t->status);
+        xpad_log("rx status %d: thiết bị đã rời đi", t->status);
         U.gone = 1;
         return;
     case LIBUSB_TRANSFER_CANCELLED:
@@ -274,14 +274,14 @@ static void recover_reads(void)
     if (U.need_clear) {
         U.need_clear = 0;
         if (++U.clears_in_row > MAX_HALT_CLEARS) {
-            xpad_log("reads failed %d times in a row despite clearing the halt, stopping", MAX_HALT_CLEARS + 1);
+            xpad_log("đọc lỗi %d lần liên tiếp dù đã gỡ halt, dừng", MAX_HALT_CLEARS + 1);
             U.read_failed = 1;
             return;
         }
         r = libusb_clear_halt(U.h, U.ep_in);
-        xpad_log("clear halt IN %02x -> %s", U.ep_in, libusb_error_name(r));
+        xpad_log("gỡ halt IN %02x -> %s", U.ep_in, libusb_error_name(r));
         if (r == LIBUSB_ERROR_NO_DEVICE || r == LIBUSB_ERROR_NOT_FOUND) {
-            xpad_log("device gone");
+            xpad_log("thiết bị đã rời đi");
             U.gone = 1;
             return;
         }
@@ -292,7 +292,7 @@ static void recover_reads(void)
         if (libusb_submit_transfer(U.parked[i]) == 0) {
             U.in_pending++;
         } else {
-            xpad_log("could not resubmit a read: device gone");
+            xpad_log("không đặt lại được lệnh đọc: thiết bị đã rời đi");
             U.gone = 1;
         }
     }
@@ -312,38 +312,38 @@ static void windows_descriptors(libusb_device_handle *h)
     r = libusb_control_transfer(h, LIBUSB_ENDPOINT_IN, LIBUSB_REQUEST_GET_DESCRIPTOR,
                                 (LIBUSB_DT_STRING << 8) | 0xEE, 0, os, sizeof os, 500);
     if (r < 18 || memcmp(os + 2, sig, sizeof sig) != 0) {
-        xpad_log("string 0xEE -> %s (no MSFT100)", r < 0 ? libusb_error_name(r) : "short/other");
+        xpad_log("chuỗi 0xEE -> %s (không có MSFT100)", r < 0 ? libusb_error_name(r) : "ngắn/khác");
         return;
     }
-    xpad_log("string 0xEE -> MSFT100, vendor code %02x", os[16]);
+    xpad_log("chuỗi 0xEE -> MSFT100, vendor code %02x", os[16]);
     r = libusb_control_transfer(h, LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_VENDOR, os[16], 0, 4, c, 16, 500);
     len = r >= 4 ? (int)(c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)c[3] << 24) : 0;
     if (len > 16 && len <= (int)sizeof c)
         r = libusb_control_transfer(h, LIBUSB_ENDPOINT_IN | LIBUSB_REQUEST_TYPE_VENDOR, os[16], 0, 4, c,
                                     (uint16_t)len, 500);
-    if (r >= 26) xpad_log("compat ID -> %d bytes (%.8s)", r, (const char *)c + 18);
-    else xpad_log("compat ID -> %s", r < 0 ? libusb_error_name(r) : "short");
+    if (r >= 26) xpad_log("compat ID -> %d byte (%.8s)", r, (const char *)c + 18);
+    else xpad_log("compat ID -> %s", r < 0 ? libusb_error_name(r) : "ngắn");
 }
 
 /* ---- the command ----------------------------------------------------------------- */
 
 static void gip_usage(void)
 {
-    printf("xpadctl gip [options] — userspace GIP host (libusb), prints the decoded state.\n"
-           "  --vid V [--pid P]  Only this device (hexadecimal). Default: any GIP controller (interface\n"
-           "                     FF/47/D0) from a known vendor, except the PIDs Apple already supports.\n"
-           "  --wait N           Wait up to N seconds for the controller to appear (default 180).\n"
-           "  --seconds N        Run for N seconds, then exit (default: until Ctrl-C).\n"
-           "  --windows-desc     Send the Windows-style descriptor requests (0xEE, compat ID) before configuring.\n"
-           "  --blind            Start the controller right away, without waiting for Hello.\n"
-           "  --keepalive        Resend START/LED/security every 20 seconds.\n"
-           "  --auth             Real GIP authentication (as xone) for every vendor (default for VID 3537).\n"
-           "  --fake-auth        No authentication: only send \"security complete\".\n"
-           "  --serial           Ask for the serial number (1E 20 SS 01 04) after the security step, as xone.\n"
-           "  --raw              Print every frame received (default: the first %d).\n"
-           "  --quiet            Do not print gip.c's log.\n"
-           "Note: this command sends data to the controller (SET_CONFIGURATION, GIP bring-up). If the\n"
-           "XPadMac driver holds the controller, libusb cannot claim the interface.\n",
+    printf("xpadctl gip [tuỳ chọn] — máy chủ GIP trong userspace (libusb), in trạng thái đã giải mã.\n"
+           "  --vid V [--pid P]  Chỉ nhận thiết bị này (hệ 16). Mặc định: mọi tay cầm GIP (giao diện\n"
+           "                     FF/47/D0) của các hãng đã biết, trừ những PID Apple đã hỗ trợ.\n"
+           "  --wait N           Chờ tay cầm xuất hiện tối đa N giây (mặc định 180).\n"
+           "  --seconds N        Chạy N giây rồi thoát (mặc định: tới khi Ctrl-C).\n"
+           "  --windows-desc     Gửi các yêu cầu mô tả kiểu Windows (0xEE, compat ID) trước khi cấu hình.\n"
+           "  --blind            Khởi động tay cầm ngay, không chờ Hello.\n"
+           "  --keepalive        Gửi lại START/LED/bảo mật mỗi 20 giây.\n"
+           "  --auth             Xác thực GIP thật (như xone) cho mọi hãng (GameSir: mặc định).\n"
+           "  --fake-auth        Không xác thực: chỉ gửi \"security complete\" như trước.\n"
+           "  --serial           Hỏi số serial (1E 20 SS 01 04) sau bước bảo mật, như xone.\n"
+           "  --raw              In mọi khung nhận được (mặc định %d khung đầu).\n"
+           "  --quiet            Không in log của gip.c.\n"
+           "Lưu ý: lệnh này gửi dữ liệu tới tay cầm (SET_CONFIGURATION, khởi động GIP). Nếu driver\n"
+           "XPadMac đang giữ tay cầm, libusb không chiếm được giao diện.\n",
            RAW_FRAMES_DEFAULT);
 }
 
@@ -359,14 +359,14 @@ static int parse_gip_args(int argc, char **argv, gip_args *a)
         if (!strcmp(s, "--vid") || !strcmp(s, "--pid")) {
             uint16_t v;
             if (i + 1 >= argc || !xpadctl_parse_hex16(argv[i + 1], &v))
-                return xpadctl_usage_error("gip", "%s needs a hexadecimal value (0..FFFF)", s);
+                return xpadctl_usage_error("gip", "%s cần một giá trị hệ 16 (0..FFFF)", s);
             i++;
             if (s[2] == 'v') { a->vid = v; a->have_vid = 1; }
             else { a->pid = v; a->have_pid = 1; }
         } else if (!strcmp(s, "--wait") || !strcmp(s, "--seconds")) {
             double v;
             if (i + 1 >= argc || !xpadctl_parse_seconds(argv[i + 1], &v))
-                return xpadctl_usage_error("gip", "%s needs a non-negative number of seconds", s);
+                return xpadctl_usage_error("gip", "%s cần một số giây không âm", s);
             i++;
             if (s[2] == 'w') a->wait_s = v;
             else a->run_s = v;
@@ -378,9 +378,9 @@ static int parse_gip_args(int argc, char **argv, gip_args *a)
         else if (!strcmp(s, "--serial")) a->opts |= GIP_OPT_SERIAL;
         else if (!strcmp(s, "--raw")) a->raw_all = 1;
         else if (!strcmp(s, "--quiet")) a->quiet = 1;
-        else return xpadctl_usage_error("gip", "unknown option: %s", s);
+        else return xpadctl_usage_error("gip", "tuỳ chọn không rõ: %s", s);
     }
-    if (a->have_pid && !a->have_vid) return xpadctl_usage_error("gip", "--pid needs --vid");
+    if (a->have_pid && !a->have_vid) return xpadctl_usage_error("gip", "--pid cần đi kèm --vid");
     return 0;
 }
 
@@ -413,25 +413,24 @@ int xpadctl_cmd_gip(int argc, char **argv)
     xpadctl_log_set_enabled(!a.quiet);
 
     if ((r = libusb_init(&U.ctx)) != 0) {
-        fprintf(stderr, "xpadctl gip: libusb_init failed: %s\n", libusb_error_name(r));
+        fprintf(stderr, "xpadctl gip: libusb_init lỗi %s\n", libusb_error_name(r));
         return 1;
     }
 
-    if (a.have_vid && a.have_pid) printf("Waiting for GIP controller %04x:%04x", a.vid, a.pid);
-    else if (a.have_vid) printf("Waiting for a GIP controller from vendor %04x", a.vid);
-    else printf("Waiting for a GIP controller (interface FF/47/D0)");
-    printf(" — up to %.0f seconds. Plug in (or replug) the controller now.\n", a.wait_s);
+    if (a.have_vid && a.have_pid) printf("Đang chờ tay cầm GIP %04x:%04x", a.vid, a.pid);
+    else if (a.have_vid) printf("Đang chờ tay cầm GIP của hãng %04x", a.vid);
+    else printf("Đang chờ một tay cầm GIP (giao diện FF/47/D0)");
+    printf(" — tối đa %.0f giây. Cắm (lại) tay cầm bây giờ.\n", a.wait_s);
 
-    /* Poll fast: some third-party pads fall back to a HID mode within about a
-     * second of being plugged in, so the window to grab them is short (probe4
-     * polled every 2 ms). */
+    /* Poll fast: a GameSir falls back to HID within about a second of being
+     * plugged in, so the window to grab it is short (probe4 polled every 2 ms). */
     t_wait = xpadctl_now_ms();
     while (!xpadctl_should_stop() && xpadctl_now_ms() - t_wait <= (long)(a.wait_s * 1000)) {
         if ((found = find_target(&a, &t))) break;
         xpadctl_sleep_ms(WAIT_POLL_MS);
     }
     if (!found) {
-        printf("No GIP controller found.\n");
+        printf("Không thấy tay cầm GIP nào.\n");
         libusb_exit(U.ctx);
         return 1;
     }
@@ -439,7 +438,7 @@ int xpadctl_cmd_gip(int argc, char **argv)
     r = libusb_open(t.dev, &U.h);
     libusb_unref_device(t.dev);
     if (r != 0) {
-        fprintf(stderr, "xpadctl gip: opening %04x:%04x failed: %s\n", t.vid, t.pid, libusb_error_name(r));
+        fprintf(stderr, "xpadctl gip: mở %04x:%04x lỗi %s\n", t.vid, t.pid, libusb_error_name(r));
         libusb_exit(U.ctx);
         return 1;
     }
@@ -448,7 +447,7 @@ int xpadctl_cmd_gip(int argc, char **argv)
     U.ep_out = t.ep_out;
     U.iface = t.iface;
     libusb_get_configuration(U.h, &cur);
-    xpad_log("opened %04x:%04x, current configuration %d; GIP: interface %d, IN %02x, OUT %02x", t.vid, t.pid, cur,
+    xpad_log("đã mở %04x:%04x, cấu hình hiện tại %d; GIP: giao diện %d, IN %02x, OUT %02x", t.vid, t.pid, cur,
              t.iface, t.ep_in, t.ep_out);
 
     if (a.windows_desc) windows_descriptors(U.h);
@@ -456,11 +455,11 @@ int xpadctl_cmd_gip(int argc, char **argv)
         xpad_log("set_configuration(%d) -> %s", t.config_value,
                  libusb_error_name(libusb_set_configuration(U.h, t.config_value)));
     r = libusb_claim_interface(U.h, U.iface);
-    xpad_log("claim interface %d -> %s", U.iface, libusb_error_name(r));
+    xpad_log("claim giao diện %d -> %s", U.iface, libusb_error_name(r));
     if (r != 0) {
         if (r == LIBUSB_ERROR_ACCESS || r == LIBUSB_ERROR_BUSY)
-            fprintf(stderr, "Another driver holds the interface (possibly the XPadMac driver). "
-                            "While the driver runs, use `xpadctl gc` or `xpadctl hid` instead of this command.\n");
+            fprintf(stderr, "Giao diện đang bị driver khác giữ (có thể là driver XPadMac). "
+                            "Khi driver chạy, dùng `xpadctl gc` hoặc `xpadctl hid` thay cho lệnh này.\n");
         libusb_close(U.h);
         libusb_exit(U.ctx);
         return 1;
@@ -475,15 +474,15 @@ int xpadctl_cmd_gip(int argc, char **argv)
     for (i = 0; i < IN_TRANSFERS; i++) {
         uint8_t *b = malloc(IN_BUF_LEN);
         U.in[i] = libusb_alloc_transfer(0);
-        if (!U.in[i] || !b) { free(b); xpad_log("out of memory"); continue; }
+        if (!U.in[i] || !b) { free(b); xpad_log("hết bộ nhớ"); continue; }
         /* Timeout 0: never times out, so never cancelled (see the top). */
         libusb_fill_interrupt_transfer(U.in[i], U.h, U.ep_in, b, IN_BUF_LEN, in_cb, NULL, 0);
         U.in[i]->flags = LIBUSB_TRANSFER_FREE_BUFFER;
         if (libusb_submit_transfer(U.in[i]) == 0) U.in_pending++;
-        else xpad_log("submit IN %d failed", i);
+        else xpad_log("submit IN %d thất bại", i);
     }
     if (U.in_pending == 0) {
-        fprintf(stderr, "xpadctl gip: could not submit any read.\n");
+        fprintf(stderr, "xpadctl gip: không đặt được lệnh đọc nào.\n");
         U.gone = 1;
     }
     U.g.reads = 1;
@@ -497,15 +496,15 @@ int xpadctl_cmd_gip(int argc, char **argv)
         gip_tick(&U.g, xpadctl_now_ms(), snd, NULL);
     }
 
-    printf("\nRESULT: %s after %ld ms; %lu frames, state %s, hello %lu, status %lu, input %lu, ack %lu%s\n",
-           U.gone ? "DEVICE GONE" : U.read_failed ? "STOPPED ON READ ERRORS" : "still connected",
+    printf("\nKẾT QUẢ: %s sau %ld ms; %lu khung, trạng thái %s, hello %lu, status %lu, input %lu, ack %lu%s\n",
+           U.gone ? "THIẾT BỊ ĐÃ RỜI ĐI" : U.read_failed ? "DỪNG VÌ LỖI ĐỌC" : "vẫn kết nối",
            xpadctl_now_ms() - t_open, U.frames,
            gip_state_name(U.g.state), U.g.hellos, U.g.statuses, U.g.inputs, U.g.acks,
-           U.tx_failed ? ", some sends failed" : "");
+           U.tx_failed ? ", có lỗi gửi" : "");
     if (U.gone)
-        printf("Hint: some third-party controllers fall back to a HID mode after leaving GIP — check with `xpadctl doctor`.\n");
+        printf("Gợi ý: GameSir thường tự chuyển sang 3537:1022 (HID) khi bị rời đi — kiểm tra bằng `xpadctl doctor`.\n");
     rc = (U.g.inputs || U.g.statuses) ? 0 : 1;
-    if (!rc) printf("SUCCESS: the controller answered the GIP protocol.\n");
+    if (!rc) printf("THÀNH CÔNG: tay cầm đã trả lời giao thức GIP.\n");
 
     if (U.gone) gip_lost(&U.g, xpadctl_now_ms());
     drain();

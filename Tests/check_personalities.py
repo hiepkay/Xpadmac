@@ -27,6 +27,8 @@ So this checks every USB personality against those rules, plus what the
 design asks of each XPadMac personality (docs/DESIGN.md).
 
     check_personalities.py Driver/Info.plist     (or a built dext's Info.plist)
+    check_personalities.py --no-bt INFO.PLIST    a `make build XPAD_BT=0` dext's: it
+                                                 must not have XPadGameSirBT
 
 SPDX-License-Identifier: GPL-3.0-or-later
 """
@@ -42,13 +44,13 @@ INTERFACE_KEYS = {"idVendor", "idProduct", "idProductArray", "bcdDevice",
                   "bConfigurationValue", "bInterfaceNumber",
                   "bInterfaceClass", "bInterfaceSubClass", "bInterfaceProtocol"}
 
-# Third-party GIP / XInput vendors (docs/DESIGN.md): 8BitDo, GameSir, Hori,
-# Hyperkin, Mad Catz, PDP, PowerA (two VIDs), Razer, Turtle Beach; and
-# Microsoft's pads Apple does not drive.
-GIP_VENDORS = {11720, 13623, 3853, 11812, 1848, 3695, 9414, 8406, 5426, 4341}
+# GIP vendors (docs/DESIGN.md), and Microsoft's pads Apple does not drive.
+GIP_VENDORS = {13623, 3695, 9414, 8406, 3853, 5426, 11720, 4341, 11812, 1848}
 MICROSOFT = 1118
 MICROSOFT_PIDS = [721, 733, 739]
 APPLE_DRIVEN_PIDS = {654, 746, 2816, 2834}
+
+GAMESIR_VID, GAMESIR_HID_PID, GAMESIR_X360_PID = 13623, 4130, 4106
 
 failures = []
 
@@ -123,18 +125,64 @@ def check_usb_rules(name, p):
             fail(name, "IOUSBHostFamily never matches this combination of interface keys (QA1076)")
 
 
-def check_design(pers):
-    known = {"XPadGIPDevice", "XPadGIPGamepad", "XPadGIPAudio", "XPad360Gamepad"}
+def check_design(pers, bt_wanted=True):
+    hid = pers.get("XPadGameSirHID")
+    if not hid:
+        fail("XPadGameSirHID", "missing")
+    else:
+        want = {"IOProviderClass": "IOUSBHostInterface", "IOClass": "AppleUserHIDDevice",
+                "IOUserClass": "XPadHIDGamepad", "idVendor": GAMESIR_VID,
+                "idProduct": GAMESIR_HID_PID, "bInterfaceNumber": 0}
+        for key, value in want.items():
+            if hid.get(key) != value:
+                fail("XPadGameSirHID", f"{key} is {hid.get(key)!r}, not {value!r}")
+        if hid.get("IOProbeScore", 0) < 100000:
+            fail("XPadGameSirHID", "IOProbeScore must outbid AppleUserHIDDrivers (100000)")
+
+    # Interface 1 (Share, GameSir's rumble command) in the HID mode and in
+    # the XInput mode (3537:100A), whose interface 1 is the same HID.
+    for kname, pid in (("XPadGameSirKeys", GAMESIR_HID_PID), ("XPadGameSirKeys_XInput", GAMESIR_X360_PID)):
+        keys = pers.get(kname)
+        if not keys:
+            fail(kname, "missing")
+            continue
+        want = {"IOProviderClass": "IOUSBHostInterface", "IOClass": "IOUserService",
+                "IOUserClass": "XPadGameSirKeys", "idVendor": GAMESIR_VID,
+                "idProduct": pid, "bInterfaceNumber": 1}
+        for key, value in want.items():
+            if keys.get(key) != value:
+                fail(kname, f"{key} is {keys.get(key)!r}, not {value!r}")
+        if keys.get("IOProbeScore", 0) < 100000:
+            fail(kname, "IOProbeScore must outbid AppleUserHIDDrivers (100000)")
+    # Bluetooth Classic: the IOHIDInterface of bluetoothd's IOHIDUserDevice,
+    # taken from Apple's AppleUserHIDEventService/Driver (probe score ~1201).
+    bt = pers.get("XPadGameSirBT")
+    if not bt_wanted:
+        # XPAD_BT=0: signed without transport.hid, so no IOHIDInterface
+        # personality either (project.yml strips it before signing).
+        if bt is not None:
+            fail("XPadGameSirBT", "present in an XPAD_BT=0 build")
+        if any(p.get("IOProviderClass") == "IOHIDInterface" for p in pers.values()):
+            fail("Info.plist", "an IOHIDInterface personality in an XPAD_BT=0 build (needs transport.hid)")
+    elif not bt:
+        fail("XPadGameSirBT", "missing")
+    else:
+        want = {"IOProviderClass": "IOHIDInterface", "IOClass": "AppleUserHIDDevice",
+                "IOUserClass": "XPadBTGamepad", "VendorID": GAMESIR_VID,
+                "ProductID": GAMESIR_HID_PID, "Transport": "Bluetooth"}
+        for key, value in want.items():
+            if bt.get(key) != value:
+                fail("XPadGameSirBT", f"{key} is {bt.get(key)!r}, not {value!r}")
+        stray = bt.keys() & (DEVICE_KEYS | INTERFACE_KEYS)
+        if stray:
+            fail("XPadGameSirBT", f"USB keys on an IOHIDInterface personality: {sorted(stray)}")
+        if bt.get("IOProbeScore", 0) < 100000:
+            fail("XPadGameSirBT", "IOProbeScore must outbid Apple's HID event driver (100000)")
+    # XPadGameSirKeys hands the Share button to XPadHIDGamepad through
+    # memory (Driver/XPadShare.h): every service must share one process.
     for name, p in pers.items():
-        if p.get("IOUserClass") not in known:
-            fail(name, f"IOUserClass {p.get('IOUserClass')!r} is not one of {sorted(known)}")
-        # Every service runs in a process of its own: a crash takes one pad
-        # down, not every pad. Nothing in the driver shares memory between
-        # services, so nothing needs one process.
-        if "IOUserServerOneProcess" in p:
-            fail(name, "IOUserServerOneProcess is set: each service should get its own process")
-        if p.get("IOProviderClass") not in ("IOUSBHostDevice", "IOUSBHostInterface"):
-            fail(name, f"IOProviderClass {p.get('IOProviderClass')!r}: the driver matches USB only")
+        if p.get("IOUserServerOneProcess") is not True:
+            fail(name, "IOUserServerOneProcess must be true (XPadShare needs one process)")
 
     devices = {p.get("idVendor"): (n, p) for n, p in pers.items() if p.get("IOUserClass") == "XPadGIPDevice"}
     pads = {p.get("idVendor"): (n, p) for n, p in pers.items() if p.get("IOUserClass") == "XPadGIPGamepad"}
@@ -190,6 +238,8 @@ def check_design(pers):
 
 def main():
     args = sys.argv[1:]
+    bt_wanted = "--no-bt" not in args
+    args = [a for a in args if a != "--no-bt"]
     if len(args) != 1:
         sys.exit(__doc__)
     path = args[0]
@@ -204,7 +254,7 @@ def main():
     for name, p in sorted(pers.items()):
         check_common(name, p, bundle_id)
         check_usb_rules(name, p)
-    check_design(pers)
+    check_design(pers, bt_wanted)
     if not plist.get("OSBundleUsageDescription"):
         fail("Info.plist", "no OSBundleUsageDescription")
     # kernelmanagerd refuses a dext whose CFBundleVersion is not a kext
@@ -224,7 +274,7 @@ def main():
         for line in failures:
             print("personalities: " + line, file=sys.stderr)
         sys.exit(1)
-    print(f"personalities: {len(pers)} in {path}, "
+    print(f"personalities: {len(pers)} in {path}{'' if bt_wanted else ' (XPAD_BT=0)'}, "
           f"every one a combination IOUSBHostFamily matches")
 
 

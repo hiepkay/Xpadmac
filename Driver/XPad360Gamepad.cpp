@@ -28,6 +28,7 @@
 
 #include "XPad360Gamepad.h"
 #include "XPadCommon.h"
+#include "XPadShare.h"
 
 static constexpr uint32_t kReadCount = 2;           /* interrupt-IN transfers always queued */
 static constexpr uint32_t kReadSize = 32;           /* or the endpoint's max packet, if larger */
@@ -97,7 +98,8 @@ struct XPad360Gamepad_IVars {
     IOBufferMemoryDescriptor *xboxReport;           /* input report 1, 17 bytes */
     uint8_t                  *xboxBytes;
 
-    xpad_state                state;                /* the last input message */
+    xpad_state                state;                /* the last input message, without Share */
+    bool                      publishedShare;       /* the Share bit of the last report published */
     bool                      sawInput;
     bool                      stopping, tornDown;
 
@@ -265,7 +267,8 @@ bool XPad360Gamepad::openInterface(IOService *provider)
     interface->retain();
     ivars->interface = interface;
 
-    /* Who the pad is: VID/PID, serial number and location of its device. */
+    /* Who the pad is: VID/PID, serial number and location of its device
+     * (XPadGameSirKeys keys the Share button by the same location). */
     if (interface->CopyDevice(&device) == kIOReturnSuccess && device) {
         const IOUSBDeviceDescriptor *deviceDescriptor = device->CopyDeviceDescriptor();
         OSDictionary *properties = nullptr;
@@ -588,6 +591,9 @@ void IMPL(XPad360Gamepad, TimerFired)
             ivars->rumblePending = true;            /* the latest request: what failed, or newer */
         }
     }
+    /* The Share button comes from interface 1 on its own schedule: a pad
+     * that sends nothing while untouched would otherwise publish it late. */
+    if (XPadShareGet(ivars->locationID) != ivars->publishedShare) publish(0);
     startWrite();
     armTimer();
 }
@@ -605,10 +611,14 @@ void XPad360Gamepad::armTimer()
 
 void XPad360Gamepad::publish(uint64_t timestamp)
 {
+    xpad_state s = ivars->state;
+    bool share = XPadShareGet(ivars->locationID);
     kern_return_t ret;
 
     if (!ivars->xboxBytes) return;
-    if (xpad_xbox_build_input(&ivars->state, ivars->xboxBytes, XPAD_XBOX_INPUT_LEN) != XPAD_XBOX_INPUT_LEN) return;
+    if (share) s.buttons |= XPAD_BTN_SHARE;
+    if (xpad_xbox_build_input(&s, ivars->xboxBytes, XPAD_XBOX_INPUT_LEN) != XPAD_XBOX_INPUT_LEN) return;
+    ivars->publishedShare = share;
     if (!timestamp) timestamp = mach_absolute_time();
     ret = handleReport(timestamp, ivars->xboxReport, XPAD_XBOX_INPUT_LEN, kIOHIDReportTypeInput, 0);
     if (ret != kIOReturnSuccess && ivars->reportErrors++ < kLogErrors)

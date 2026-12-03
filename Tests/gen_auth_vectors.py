@@ -19,7 +19,7 @@
 # bus/protocol.c) driven by a simulated pad: the frames gip.c must send,
 # byte for byte, with its sequence numbers (seq_sec, from 1).
 #
-# The PRF and the handshake model follow xone, Copyright (C) 2021-2023
+# The PRF and the handshake model follow xone, Copyright (C) 2021/2023
 # Severin von Wnuck-Lipinski, GPL-2.0-or-later.
 #
 # SPDX-License-Identifier: GPL-3.0-or-later

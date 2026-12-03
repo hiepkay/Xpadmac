@@ -1,21 +1,12 @@
 // XPadMac build configuration, shared by the app and the driver extension.
 //
-// Do not put your own team or bundle ID prefix here: put them in
-// Config.local.xcconfig next to this file (git-ignored, included below),
-//   DEVELOPMENT_TEAM = ABCDE12345
-//   BUNDLE_ID_PREFIX = com.yourname.
-// or pass them to make (make build TEAM=ABCDE12345 PREFIX=com.yourname.), or
-// to xcodebuild (DEVELOPMENT_TEAM=... BUNDLE_ID_PREFIX=...).
+// Override any value without editing this file:
+//   make build TEAM=ABCDE12345 PREFIX=com.example.
+//   xcodebuild ... DEVELOPMENT_TEAM=ABCDE12345 BUNDLE_ID_PREFIX=com.example.
+// or put the overrides in Config.local.xcconfig (optional, not checked in).
 //
-// DEVELOPMENT_TEAM: your paid Apple Developer team's Team ID
-// (developer.apple.com/account > Membership details). Empty here: an
-// unsigned build (make build-unsigned) needs none; `make build` refuses to
-// start without one.
-//
-// BUNDLE_ID_PREFIX: ends with a dot. Bundle IDs: app $(BUNDLE_ID_PREFIX)xpadmac,
-// dext $(BUNDLE_ID_PREFIX)xpadmac.driver. An App ID belongs to one team, so
-// pick a prefix of your own (a reverse domain you control) for a signed build;
-// com.example. is a placeholder that is only good for unsigned builds.
+// Bundle IDs: app $(BUNDLE_ID_PREFIX)xpadmac, dext $(BUNDLE_ID_PREFIX)xpadmac.driver.
+// The prefix ends with a dot.
 
 DEVELOPMENT_TEAM =
 BUNDLE_ID_PREFIX = com.example.
@@ -38,15 +29,19 @@ BUNDLE_ID_PREFIX = com.example.
 XPAD_APP_SIGN_STYLE = Automatic
 XPAD_APP_PROFILE =
 
+// The GameSir's Bluetooth personality (XPadGameSirBT) needs the dext signed
+// with com.apple.developer.driverkit.transport.hid, and AMFI refuses the
+// whole one-process dext (USB and GIP too) if its profile does not grant
+// that. Until the portal has "DriverKit Transport HID" for the dext's App ID:
+//   make build XPAD_BT=0
+// signs it with Driver/XPadDriver-noBT.entitlements and drops the
+// personality from the built Info.plist (project.yml, before signing).
+XPAD_BT = 1
+XPAD_DEXT_ENTITLEMENTS_1 = Driver/XPadDriver.entitlements
+XPAD_DEXT_ENTITLEMENTS_0 = Driver/XPadDriver-noBT.entitlements
+XPAD_DEXT_ENTITLEMENTS = $(XPAD_DEXT_ENTITLEMENTS_$(XPAD_BT))
+
 MARKETING_VERSION = 0.1.0
 CURRENT_PROJECT_VERSION = 1
 
 #include? "Config.local.xcconfig"
-
-// Written by the Makefile before each xcodebuild run, with the TEAM and
-// PREFIX that make resolved (this file, Config.local.xcconfig, or make's
-// command line). Passing them to xcodebuild on its command line instead
-// breaks the build when they differ from these files: Xcode then embeds the
-// dext under the name the xcconfig values give, not the one it built.
-// Removed by make clean.
-#include? "build/make.xcconfig"

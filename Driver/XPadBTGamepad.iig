@@ -1,0 +1,81 @@
+/*
+ * XPadBTGamepad: the GameSir G7 Pro over Bluetooth Classic (3537:1022,
+ * Transport "Bluetooth"), published as an Xbox Wireless Controller
+ * (045E:0B13, Bluetooth LE descriptor).
+ *
+ * bluetoothd publishes the pad as an IOHIDUserDevice; this class takes its
+ * IOHIDInterface from Apple's HID event driver (a higher probe score),
+ * opens it for input reports, and republishes them through
+ * Shared/xpad_gamesir_bt.c as Xbox report 1. The pad has no rumble in this
+ * mode: rumble report 3 is accepted and dropped.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef XPadBTGamepad_h
+#define XPadBTGamepad_h
+
+#include <Availability.h>
+#include <DriverKit/IOService.iig>
+#include <DriverKit/OSAction.iig>
+#include <DriverKit/IOMemoryDescriptor.iig>
+#include <HIDDriverKit/IOHIDInterface.iig>
+#include <HIDDriverKit/IOUserHIDDevice.iig>
+
+class XPadBTGamepad : public IOUserHIDDevice
+{
+public:
+    virtual bool init() override;
+
+    virtual void free() override;
+
+    /* super (which calls handleStart and publishes the HID device), then
+     * RegisterService. */
+    virtual kern_return_t Start(IOService *provider) override;
+
+    /* Closes the interface and cancels the report action, then super. */
+    virtual kern_return_t Stop(IOService *provider) override;
+
+    /* Reads the pad's identity, fills the interface's report pool and
+     * opens it. */
+    virtual bool handleStart(IOService *provider) override;
+
+    virtual OSDictionary *newDeviceDescription() override;
+
+    virtual OSData *newReportDescriptor() override;
+
+    /* Rumble report 3: accepted and dropped (the pad has no rumble over
+     * Bluetooth); nothing else exists. */
+    virtual kern_return_t setReport(IOMemoryDescriptor *report,
+                                    IOHIDReportType reportType,
+                                    IOOptionBits options,
+                                    uint32_t completionTimeout,
+                                    OSAction *action) override;
+
+    /* Input report 1 from the last translated report; nothing else exists. */
+    virtual kern_return_t getReport(IOMemoryDescriptor *report,
+                                    IOHIDReportType reportType,
+                                    IOOptionBits options,
+                                    uint32_t completionTimeout,
+                                    OSAction *action) override;
+
+protected:
+    /* An input report of the pad, in one of the pool's buffers, which goes
+     * back to the pool once it is read. */
+    virtual void InterfaceReport(uint64_t timestamp,
+                                 uint32_t reportID,
+                                 uint32_t reportLength,
+                                 IOHIDReportType type,
+                                 IOMemoryDescriptor *report,
+                                 OSAction *action TARGET) TYPE(IOHIDInterface::ReportAvailable);
+
+private:
+    bool openInterface(IOService *provider) LOCALONLY;
+
+    void logReport(const uint8_t *bytes, uint32_t length, uint32_t reportID) LOCALONLY;
+
+    void publish(uint64_t timestamp) LOCALONLY;
+
+    void teardown() LOCALONLY;
+};
+
+#endif /* XPadBTGamepad_h */

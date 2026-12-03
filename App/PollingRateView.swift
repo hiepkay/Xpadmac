@@ -6,8 +6,6 @@
 //  watch how many input reports per second reach macOS, with the interval
 //  statistics and a rolling chart.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import Charts
 import SwiftUI
@@ -19,8 +17,8 @@ struct PollingRateView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 SectionHeader(
-                    title: "Polling Rate",
-                    subtitle: "Input reports per second that a HID device sends to macOS. For a device tagged XPadMac this is the rate after the driver: exactly what games and GameController receive. An untagged device shows the raw rate, before the driver (or a controller that does not go through XPadMac).")
+                    title: "Tần số báo cáo (polling rate)",
+                    subtitle: "Số báo cáo đầu vào (input report) mỗi giây mà một thiết bị HID gửi tới macOS. Với thiết bị có nhãn XPadMac, đây là tần số sau driver: đúng con số game và GameController nhận được. Thiết bị không có nhãn là tần số thô, trước driver (hoặc tay cầm không qua XPadMac).")
 
                 if let message = meter.message {
                     MessageBanner(message: message)
@@ -36,7 +34,7 @@ struct PollingRateView: View {
             }
             .padding(24)
         }
-        .navigationTitle("Polling Rate")
+        .navigationTitle("Tần số báo cáo")
         // Listing and measuring only while the section is on screen; leaving
         // it stops the measurement and closes the device.
         .onAppear { meter.activate() }
@@ -48,13 +46,14 @@ struct PollingRateView: View {
 
 private struct HowToMeasureCard: View {
     var body: some View {
-        Card(title: "How to Measure", systemImage: "info.circle", tint: .blue) {
+        Card(title: "Cách đo cho đúng", systemImage: "info.circle", tint: .blue) {
             VStack(alignment: .leading, spacing: 6) {
-                bullet("Click \"Start\", then **keep moving both analog sticks** for a few seconds. A controller left alone may send nothing, so the number will be low or zero.")
-                bullet("A GIP controller (through a dock / 2.4 GHz receiver, or by cable in GIP mode) sends reports only when its state changes; a silence longer than \(Int(PollingAccumulator.pauseThreshold)) ms counts as a \"pause\" and is left out of the intervals between reports.")
-                bullet("Xbox 360 (XInput) controller: XPadMac declares the ReportInterval of the controller's endpoint (the \"Declared\" tile). Measure to find the real rate.")
-                bullet("A device tagged **XPadMac** is the Xbox controller the driver creates: the measured number is the rate games get after the driver. An untagged device (a controller XPadMac does not drive) gives its own raw rate.")
-                bullet("The measured number is the rate reaching macOS, not the highest rate the controller supports. The device is opened shared (not seized), so games keep using the controller normally while you measure.")
+                bullet("Bấm \"Bắt đầu đo\" rồi **xoay liên tục cả hai cần analog** trong vài giây. Tay cầm để yên thì có thể không gửi gì, con số sẽ thấp hoặc bằng 0.")
+                bullet("Tay cầm GIP (qua dock / bộ thu 2.4G, hoặc cáp ở chế độ GIP) chỉ gửi báo cáo khi trạng thái thay đổi; khoảng lặng trên \(Int(PollingAccumulator.pauseThreshold)) ms được tính là \"khoảng nghỉ\", không tính vào khoảng cách giữa các báo cáo.")
+                bullet("GameSir G7 Pro ở chế độ HID (cáp USB, 3537:1022): chưa có số đo; XPadMac giữ nguyên ReportInterval tay cầm khai báo (ô \"Khai báo\"). Đo để biết tần số thật.")
+                bullet("Bluetooth: XPadMac khai báo ReportInterval của tay cầm, hoặc 8000 µs (125 Hz) nếu tay cầm không khai báo. Tần số thật do kết nối Bluetooth quyết định; đo để biết.")
+                bullet("Thiết bị có nhãn **XPadMac** là tay cầm Xbox driver tạo ra: con số đo được là tần số tới game sau driver. Thiết bị không có nhãn (ví dụ GameSir-G7 Pro 3537:1022 qua Bluetooth mà driver dựa vào, hoặc tay cầm khác) cho tần số thô trước driver.")
+                bullet("Con số đo được là tần số tới macOS, không phải tần số tối đa tay cầm hỗ trợ. Thiết bị được mở chung (không chiếm riêng), game vẫn dùng tay cầm bình thường trong lúc đo.")
             }
             .font(.callout)
         }
@@ -62,7 +61,7 @@ private struct HowToMeasureCard: View {
 
     private func bullet(_ text: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(verbatim: "•").foregroundStyle(.secondary)
+            Text("•").foregroundStyle(.secondary)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -74,16 +73,12 @@ private struct DeviceListCard: View {
     let meter: PollingRateMeter
 
     var body: some View {
-        Card(title: "Devices", systemImage: "gamecontroller", tint: .accentColor) {
+        Card(title: "Thiết bị", systemImage: "gamecontroller", tint: .accentColor) {
             if meter.devices.isEmpty {
-                Group {
-                    if meter.isListing {
-                        Text("No HID gamepad or joystick found. Plug in or connect a controller; the list updates on its own.")
-                    } else {
-                        Text("Preparing the list of HID devices…")
-                    }
-                }
-                .foregroundStyle(.secondary)
+                Text(meter.isListing
+                     ? "Không thấy gamepad / joystick HID nào. Cắm hoặc kết nối tay cầm; danh sách tự cập nhật."
+                     : "Đang chuẩn bị danh sách thiết bị HID…")
+                    .foregroundStyle(.secondary)
             } else {
                 VStack(spacing: 6) {
                     ForEach(meter.devices) { device in
@@ -137,7 +132,7 @@ private struct DeviceRow: View {
     private var subtitle: String {
         var parts = [device.vidPid, device.kind]
         if let transport = device.transport { parts.append(transport) }
-        if let source = device.xpadSource { parts.append(String(localized: "source: \(source)")) }
+        if let source = device.xpadSource { parts.append("nguồn: \(source)") }
         return parts.joined(separator: " · ")
     }
 }
@@ -153,12 +148,12 @@ private struct MeasurementCard: View {
     private var isDisconnected: Bool { meter.isSelectedDisconnected }
 
     var body: some View {
-        Card(verbatim: isDisconnected ? String(localized: "\(device.name) (disconnected)") : device.name,
+        Card(title: isDisconnected ? "\(device.name) (đã ngắt kết nối)" : device.name,
              systemImage: "speedometer", tint: isMeasuring ? .green : (isDisconnected ? .orange : nil)) {
             controls
 
             if isDisconnected {
-                Label("This controller has disconnected. These are the final results of the measurement; click \"Reset\" or choose another device to measure again.",
+                Label("Tay cầm này đã ngắt kết nối. Đây là kết quả cuối cùng của lần đo; bấm \"Đặt lại\" hoặc chọn thiết bị khác để đo tiếp.",
                       systemImage: "exclamationmark.triangle")
                     .font(.callout)
                     .foregroundStyle(.orange)
@@ -168,14 +163,14 @@ private struct MeasurementCard: View {
             identity
 
             HStack(spacing: 12) {
-                StatTile(title: "Current (1 second)", value: PollingFormat.hz(isMeasuring || stats.totalReports > 0 ? stats.currentHz : nil),
+                StatTile(title: "Hiện tại (1 giây)", value: PollingFormat.hz(isMeasuring || stats.totalReports > 0 ? stats.currentHz : nil),
                          emphasized: true)
-                StatTile(title: "Average", value: PollingFormat.hz(stats.averageHz),
-                         note: String(localized: "1000 / mean interval"))
-                StatTile(title: "Peak", value: PollingFormat.hz(stats.peakHz),
-                         note: String(localized: "highest 1-second window"))
-                StatTile(title: "Declared", value: PollingFormat.hz(device.declaredHz),
-                         note: device.reportIntervalMicroseconds.map { "ReportInterval \($0) µs" } ?? String(localized: "no ReportInterval"))
+                StatTile(title: "Trung bình", value: PollingFormat.hz(stats.averageHz),
+                         note: "1000 / khoảng cách trung bình")
+                StatTile(title: "Cao nhất", value: PollingFormat.hz(stats.peakHz),
+                         note: "cửa sổ 1 giây cao nhất")
+                StatTile(title: "Khai báo", value: PollingFormat.hz(device.declaredHz),
+                         note: device.reportIntervalMicroseconds.map { "ReportInterval \($0) µs" } ?? "không có ReportInterval")
             }
 
             intervals
@@ -190,14 +185,14 @@ private struct MeasurementCard: View {
                 Button {
                     meter.stop()
                 } label: {
-                    Label("Stop", systemImage: "stop.fill")
+                    Label("Dừng", systemImage: "stop.fill")
                 }
                 .keyboardShortcut(.cancelAction)
             } else {
                 Button {
                     meter.start()
                 } label: {
-                    Label("Start", systemImage: "play.fill")
+                    Label("Bắt đầu đo", systemImage: "play.fill")
                 }
                 .keyboardShortcut(.defaultAction)
                 .disabled(isDisconnected)
@@ -205,16 +200,16 @@ private struct MeasurementCard: View {
             Button {
                 meter.reset()
             } label: {
-                Label("Reset", systemImage: "arrow.counterclockwise")
+                Label("Đặt lại", systemImage: "arrow.counterclockwise")
             }
             .disabled(stats.totalReports == 0 && meter.history.isEmpty)
 
             if isMeasuring {
                 ProgressView().controlSize(.small)
-                Text("Measuring… keep moving both analog sticks.").foregroundStyle(.secondary)
+                Text("Đang đo… xoay liên tục cả hai cần analog.").foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Text("\(stats.totalReports) reports · \(PollingFormat.duration(stats.elapsed))")
+            Text("\(stats.totalReports) báo cáo · \(PollingFormat.duration(stats.elapsed))")
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
         }
@@ -225,12 +220,12 @@ private struct MeasurementCard: View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 4) {
             row("VID:PID", device.vidPid)
             row("Transport", device.transport ?? "—")
-            row("XPadSource", device.xpadSource ?? String(localized: "— (not through XPadMac)"))
+            row("XPadSource", device.xpadSource ?? "— (không qua XPadMac)")
             if !stats.reportIDs.isEmpty {
                 row("Report ID", stats.reportIDs.map { "\($0.id): \($0.count)" }.joined(separator: ", "))
             }
             if stats.usedFallbackClock {
-                row("Clock", String(localized: "some reports had no IOKit timestamp; mach_absolute_time() at arrival was used"))
+                row("Đồng hồ", "một số báo cáo không có dấu thời gian IOKit; dùng mach_absolute_time() lúc nhận")
             }
         }
         .font(.callout)
@@ -238,11 +233,11 @@ private struct MeasurementCard: View {
 
     private var intervals: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Intervals between reports").font(.subheadline.weight(.semibold))
+            Text("Khoảng cách giữa các báo cáo").font(.subheadline.weight(.semibold))
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 4) {
                 GridRow {
-                    ForEach(Self.intervalColumns, id: \.self) {
-                        Text(verbatim: $0).foregroundStyle(.secondary)
+                    ForEach(["Nhỏ nhất", "Trung bình", "Trung vị", "p99", "Lớn nhất", "Độ lệch (jitter)"], id: \.self) {
+                        Text($0).foregroundStyle(.secondary)
                     }
                 }
                 .font(.caption)
@@ -256,19 +251,13 @@ private struct MeasurementCard: View {
                 }
                 .font(.body.monospacedDigit())
             }
-            Text("\(stats.intervalCount) intervals · \(stats.pauses) pauses over \(Int(PollingAccumulator.pauseThreshold)) ms (left out). Median and p99 use 0.01 ms bins (below 20 ms) and 1 ms bins (above 20 ms).")
+            Text("\(stats.intervalCount) khoảng cách · \(stats.pauses) khoảng nghỉ trên \(Int(PollingAccumulator.pauseThreshold)) ms (không tính). Trung vị và p99 lấy theo ô 0,01 ms (dưới 20 ms), 1 ms (trên 20 ms).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 
-    /// Column titles of the interval table.
-    private static let intervalColumns = [
-        String(localized: "Min"), String(localized: "Mean"), String(localized: "Median"),
-        "p99", String(localized: "Max"), String(localized: "Jitter"),
-    ]
-
-    private func row(_ label: LocalizedStringKey, _ value: String) -> some View {
+    private func row(_ label: String, _ value: String) -> some View {
         GridRow {
             Text(label).foregroundStyle(.secondary)
             Text(value).textSelection(.enabled)
@@ -277,7 +266,7 @@ private struct MeasurementCard: View {
 }
 
 private struct StatTile: View {
-    let title: LocalizedStringKey
+    let title: String
     let value: String
     var note: String?
     var emphasized = false
@@ -309,18 +298,18 @@ private struct RateChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Hz over time (last 30 seconds)").font(.subheadline.weight(.semibold))
+            Text("Hz theo thời gian (30 giây gần nhất)").font(.subheadline.weight(.semibold))
             Chart {
                 ForEach(history) { sample in
-                    LineMark(x: .value("Time", sample.time), y: .value("Hz", sample.hz))
+                    LineMark(x: .value("Thời gian", sample.time), y: .value("Hz", sample.hz))
                         .interpolationMethod(.linear)
                 }
                 if let declaredHz {
-                    RuleMark(y: .value("Declared", declaredHz))
+                    RuleMark(y: .value("Khai báo", declaredHz))
                         .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                         .foregroundStyle(.secondary)
                         .annotation(position: .top, alignment: .leading) {
-                            Text("declared \(PollingFormat.hz(declaredHz))")
+                            Text("khai báo \(PollingFormat.hz(declaredHz))")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
@@ -328,7 +317,7 @@ private struct RateChart: View {
             }
             .chartXScale(domain: xDomain)
             .chartYScale(domain: 0...yMax)
-            .chartXAxisLabel("seconds")
+            .chartXAxisLabel("giây")
             .chartYAxisLabel("Hz")
             .frame(height: 180)
         }

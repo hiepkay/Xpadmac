@@ -7,8 +7,6 @@
 //  All work goes through OSSystemExtensionManager; requests are created with
 //  the main queue so every delegate callback arrives on the main thread.
 //
-//  SPDX-License-Identifier: GPL-3.0-or-later
-//
 
 import AppKit
 import Combine
@@ -137,7 +135,7 @@ final class ExtensionManager {
         if case .disabled = status {
             message = StatusMessage(
                 kind: .warning,
-                text: String(localized: "The driver is installed but turned off in System Settings, and macOS lets you turn it back on only there: General › Login Items & Extensions › Driver Extensions › XPadMac."))
+                text: "Driver đã cài nhưng đang bị tắt trong Cài đặt hệ thống, và macOS chỉ cho bật lại ở đó: Cài đặt chung › Mục đăng nhập & tiện ích mở rộng › Tiện ích mở rộng driver › XPadMac.")
             openSystemSettings()
             return
         }
@@ -155,7 +153,7 @@ final class ExtensionManager {
     func install() {
         guard operation == nil else { return }
         operation = .installing
-        message = StatusMessage(kind: .info, text: String(localized: "Sending the request to turn on (install) the driver…"))
+        message = StatusMessage(kind: .info, text: "Đang gửi yêu cầu bật (cài đặt) driver…")
         let sameVersion = bundledVersion.map(installedVersions.contains) ?? false
         let token = submit(.activate)
         operationToken = token
@@ -166,7 +164,7 @@ final class ExtensionManager {
     func uninstall() {
         guard operation == nil else { return }
         operation = .uninstalling
-        message = StatusMessage(kind: .info, text: String(localized: "Sending the request to turn off (remove) the driver…"))
+        message = StatusMessage(kind: .info, text: "Đang gửi yêu cầu tắt (gỡ) driver…")
         operationToken = submit(.deactivate)
     }
 
@@ -238,7 +236,7 @@ final class ExtensionManager {
             status = .awaitingApproval
             message = StatusMessage(
                 kind: .warning,
-                text: String(localized: "macOS needs your approval for the driver. Click \"Open System Settings\", go to Login Items & Extensions › Driver Extensions and turn on XPadMac."))
+                text: "macOS cần bạn cho phép driver. Bấm \"Mở Cài đặt hệ thống\", vào Mục đăng nhập & tiện ích mở rộng › Tiện ích mở rộng driver và bật XPadMac.")
 
         case .finished(let restartRequired):
             inFlight[token] = nil
@@ -248,7 +246,7 @@ final class ExtensionManager {
                 let sameVersion = token == sameVersionActivation
                 if sameVersion { sameVersionActivation = nil }
                 if restartRequired {
-                    message = StatusMessage(kind: .warning, text: String(localized: "The driver starts working after you restart your Mac."))
+                    message = StatusMessage(kind: .warning, text: "Driver sẽ hoạt động sau khi bạn khởi động lại máy.")
                 } else if sameVersion, let version = bundledVersion {
                     // sysextd: "activateDecision found existing entry of same
                     // version". It reports success and leaves the running
@@ -256,14 +254,14 @@ final class ExtensionManager {
                     // version would never load.
                     message = StatusMessage(
                         kind: .warning,
-                        text: String(localized: "Driver version \(version) is already installed, so macOS keeps the running copy and does not replace it. If you just changed the driver, rebuild it with make build (every build gets a new version number), run make install, then reinstall."))
+                        text: "Driver phiên bản \(version) đã được cài sẵn nên macOS giữ nguyên bản đang chạy, không thay. Nếu bạn vừa sửa driver, hãy build lại bằng make build (mỗi lần build có số phiên bản mới), chạy make install rồi bấm cài lại.")
                 } else {
-                    message = StatusMessage(kind: .success, text: String(localized: "The driver is on. Unplug and replug the controller (or the dock)."))
+                    message = StatusMessage(kind: .success, text: "Đã bật driver. Hãy rút ra và cắm lại tay cầm (hoặc dock).")
                 }
             } else {
                 message = restartRequired
-                    ? StatusMessage(kind: .warning, text: String(localized: "The driver turns off for good after you restart your Mac, because it is still driving a device. Next time, unplug the dock or controller before turning it off and no restart is needed."))
-                    : StatusMessage(kind: .success, text: String(localized: "The driver is off. Unplug and replug the controller so macOS takes it back the default way."))
+                    ? StatusMessage(kind: .warning, text: "Driver sẽ tắt hẳn sau khi bạn khởi động lại máy, vì nó còn đang điều khiển một thiết bị. Lần sau, rút dock hoặc tay cầm ra trước khi tắt thì không cần khởi động lại.")
+                    : StatusMessage(kind: .success, text: "Đã tắt driver. Rút ra và cắm lại tay cầm để macOS nhận lại nó theo cách mặc định.")
             }
             refreshStatus()
 
@@ -335,41 +333,41 @@ final class ExtensionManager {
         return extensions.isEmpty ? .notInstalled : .uninstalling
     }
 
-    /// A localized explanation for an OSSystemExtensionErrorDomain error.
+    /// A Vietnamese explanation for an OSSystemExtensionErrorDomain error.
     private static func explain(_ failure: RequestFailure) -> String {
         guard failure.domain == OSSystemExtensionErrorDomain,
               let code = OSSystemExtensionError.Code(rawValue: failure.code) else {
-            return String(localized: "Error: \(failure.description)")
+            return "Lỗi: \(failure.description)"
         }
         switch code {
         case .unknown:
-            return String(localized: "macOS reported an unknown error while handling the driver.")
+            return "macOS báo lỗi không xác định khi xử lý driver."
         case .missingEntitlement:
-            return String(localized: "The app lacks the entitlement to install a system extension. This build is not signed with an Apple Developer account.")
+            return "Ứng dụng thiếu quyền cài system extension. Bản build này chưa được ký bằng tài khoản Apple Developer."
         case .unsupportedParentBundleLocation:
-            return String(localized: "XPadMac must be in the /Applications folder before macOS installs the driver.")
+            return "XPadMac phải nằm trong thư mục /Applications thì macOS mới cho cài driver."
         case .extensionNotFound:
-            return String(localized: "The driver was not found in the app bundle (Contents/Library/SystemExtensions).")
+            return "Không tìm thấy driver trong gói ứng dụng (Contents/Library/SystemExtensions)."
         case .extensionMissingIdentifier:
-            return String(localized: "The driver in the app bundle has no bundle identifier.")
+            return "Driver trong gói ứng dụng thiếu bundle identifier."
         case .duplicateExtensionIdentifer:
-            return String(localized: "The app bundle contains several drivers with the same bundle identifier.")
+            return "Có nhiều driver trùng bundle identifier trong gói ứng dụng."
         case .unknownExtensionCategory:
-            return String(localized: "macOS does not recognize this kind of system extension.")
+            return "macOS không nhận ra loại system extension này."
         case .codeSignatureInvalid:
-            return String(localized: "The driver's code signature is invalid. It must be signed with an Apple Development certificate and a profile that includes this Mac's UDID.")
+            return "Chữ ký mã của driver không hợp lệ. Cần ký bằng chứng chỉ Apple Development với profile có UDID của máy này."
         case .validationFailed:
-            return String(localized: "macOS rejected the driver during validation (signature, entitlements or Info.plist).")
+            return "macOS từ chối driver khi kiểm tra (chữ ký, entitlement hoặc Info.plist)."
         case .forbiddenBySystemPolicy:
-            return String(localized: "System policy (MDM or security settings) does not allow this driver.")
+            return "Chính sách hệ thống (MDM hoặc cấu hình bảo mật) không cho phép driver này."
         case .requestCanceled:
-            return String(localized: "The request was canceled.")
+            return "Yêu cầu đã bị hủy."
         case .requestSuperseded:
-            return String(localized: "The request was replaced by a newer one.")
+            return "Yêu cầu đã được thay bằng một yêu cầu mới hơn."
         case .authorizationRequired:
-            return String(localized: "Administrator rights are needed for this action.")
+            return "Cần quyền quản trị viên để thực hiện thao tác này."
         @unknown default:
-            return String(localized: "System extension error (code \(failure.code)): \(failure.description)")
+            return "Lỗi system extension (mã \(failure.code)): \(failure.description)"
         }
     }
 }

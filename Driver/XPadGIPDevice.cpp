@@ -135,8 +135,8 @@ kern_return_t XPadGIPDevice::configure(IOUSBHostDevice *device)
     XPadLog("GIP device %04x:%04x: SetConfiguration(%u): 0x%x", ivars->vid, ivars->pid, value, ret);
     if (ret != kIOReturnSuccess) return ret;
 
-    /* The audio interface's SET_INTERFACE(1, 0), which some third-party
-     * pads wait for (xone), is sent by XPadGIPAudio on that interface:
+    /* The audio interface's SET_INTERFACE(1, 0), which the GameSir dock
+     * seems to wait for, is sent by XPadGIPAudio on that interface:
      * DeviceRequest refuses a standard SET_INTERFACE (kIOReturnNotPermitted). */
     (void)audio;
     return kIOReturnSuccess;
@@ -174,11 +174,11 @@ void XPadGIPDevice::probeWindowsDescriptors(IOUSBHostDevice *device)
     if (!XPadMappingGet(&map, buffer) || map.length < 64) goto out;
 
     /* GET_DESCRIPTOR(CONFIGURATION, 0) in one 255-byte request, as Windows
-     * asks for it. Some third-party firmware picks GIP or a fallback HID
-     * mode from how the host reads this descriptor (Linux has
-     * USB_QUIRK_WINDOWS_CONFIG_REQ_SIZE for such pads); macOS's own
-     * enumeration asks for 64 bytes. A pad that switches some time after
-     * configuration may still count a Windows-shaped request sent now. */
+     * asks for it. GameSir firmware picks GIP or its HID mode from how the
+     * host reads this descriptor (Linux needs USB_QUIRK_WINDOWS_CONFIG_REQ_SIZE
+     * for the G7 SE); macOS's own enumeration asks for 64 bytes. On the dock
+     * the switch to HID comes about 2 s after configuration, so a Windows-
+     * shaped request now may still count. */
     ret = device->DeviceRequest(this, kIOUSBDeviceRequestDirectionIn | kIOUSBDeviceRequestTypeStandard |
                                           kIOUSBDeviceRequestRecipientDevice,
                                 kIOUSBDeviceRequestGetDescriptor, (kIOUSBDescriptorTypeConfiguration << 8) | 0, 0, 255,

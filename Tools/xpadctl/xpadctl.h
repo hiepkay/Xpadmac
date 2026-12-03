@@ -8,7 +8,7 @@
  * of an xpad_state, and a decoder for the Xbox input report the driver
  * publishes (the reverse of xpad_xbox_build_input).
  *
- * All user-facing text is English.
+ * User-facing text is Vietnamese (the project's users); comments are English.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
@@ -30,6 +30,7 @@ extern "C" {
 
 int xpadctl_cmd_doctor(int argc, char **argv);
 int xpadctl_cmd_hid(int argc, char **argv);
+int xpadctl_cmd_rumble_probe(int argc, char **argv);
 int xpadctl_cmd_gc(int argc, char **argv);          /* gc.m */
 #ifdef XPADCTL_WITH_LIBUSB
 int xpadctl_cmd_gip(int argc, char **argv);
@@ -62,7 +63,7 @@ void xpadctl_run_loop_for(double seconds);
 
 /* ---- argument parsing -------------------------------------------------------- */
 
-/* "0e6f", "0x0e6f" or "0X0E6F" (hexadecimal, as VID/PID are always written)
+/* "3537", "0x3537" or "0X3537" (hexadecimal, as VID/PID are always written)
  * into *out. Returns 1 on success, 0 if malformed or above 0xFFFF. */
 int xpadctl_parse_hex16(const char *s, uint16_t *out);
 
@@ -79,7 +80,7 @@ int xpadctl_usage_error(const char *cmd, const char *fmt, ...) __attribute__((fo
 void xpadctl_hex(char *out, size_t out_max, const uint8_t *p, size_t len);
 
 /* One line describing *s: pressed buttons, then the raw axis and trigger
- * values, e.g. "buttons[A LB ↑] LX=32768 LY=32768 RX=32768 RY=32768 LT=0 RT=1023". */
+ * values, e.g. "nút[A LB ↑] LX=32768 LY=32768 RX=32768 RY=32768 LT=0 RT=1023". */
 void xpadctl_format_state(const xpad_state *s, char *out, size_t out_max);
 
 /* 1 if a and b differ enough to be worth printing again: any button, a

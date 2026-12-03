@@ -1,0 +1,87 @@
+/*
+ * XPadHIDGamepad: the GameSir G7 Pro in its HID mode (3537:1022, interface
+ * 0), republished as an Xbox Wireless Controller (045E:0B13, Bluetooth LE
+ * descriptor) so that GameController lists it.
+ *
+ * IOUserUSBHostHIDDevice does the USB side: it opens the interface, runs
+ * the interrupt-IN loop and sends output reports. This class only swaps
+ * the identity and the report descriptor, translates every 9-byte GameSir
+ * input report into the 17-byte Xbox report 1, and turns the Xbox rumble
+ * output report 3 into the GameSir's 4-byte output report.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef XPadHIDGamepad_h
+#define XPadHIDGamepad_h
+
+#include <Availability.h>
+#include <DriverKit/IOService.iig>
+#include <DriverKit/OSAction.iig>
+#include <DriverKit/IOTimerDispatchSource.iig>
+#include <HIDDriverKit/IOHIDDevice.iig>
+#include <HIDDriverKit/IOUserUSBHostHIDDevice.iig>
+
+class XPadHIDGamepad : public IOUserUSBHostHIDDevice
+{
+public:
+    virtual bool init() override;
+
+    virtual void free() override;
+
+    /* super, then the translated-report and rumble buffers and the rumble
+     * expiry timer. */
+    virtual bool handleStart(IOService *provider) override;
+
+    /* super (which calls handleStart); on failure, cancels what
+     * handleStart made. */
+    virtual kern_return_t Start(IOService *provider) override;
+
+    /* Cancels the rumble expiry timer and its actions, then super. */
+    virtual kern_return_t Stop(IOService *provider) override;
+
+    /* super's dictionary with the Xbox Wireless Controller identity. */
+    virtual OSDictionary *newDeviceDescription() override;
+
+    /* The 283-byte Xbox Series X|S Bluetooth LE descriptor. */
+    virtual OSData *newReportDescriptor() override;
+
+    /* GameSir input report in, Xbox input report 1 out. */
+    virtual kern_return_t handleReport(uint64_t timestamp,
+                                       IOMemoryDescriptor *report,
+                                       uint32_t reportLength,
+                                       IOHIDReportType reportType,
+                                       IOOptionBits options) override;
+
+    /* Xbox rumble report 3 in, GameSir 4-byte output report out. */
+    virtual kern_return_t setReport(IOMemoryDescriptor *report,
+                                    IOHIDReportType reportType,
+                                    IOOptionBits options,
+                                    uint32_t completionTimeout,
+                                    OSAction *action) override;
+
+    /* Input report 1 from the last translated report; nothing else exists. */
+    virtual kern_return_t getReport(IOMemoryDescriptor *report,
+                                    IOHIDReportType reportType,
+                                    IOOptionBits options,
+                                    uint32_t completionTimeout,
+                                    OSAction *action) override;
+
+    /* A stop of the driver's own is due (see rumbleUntil in the .cpp): the
+     * pad holds a level, a real one stops after the report's play time. */
+    virtual void RumbleExpired(OSAction *action TARGET,
+                               uint64_t time) TYPE(IOTimerDispatchSource::TimerOccurred);
+
+    /* Completion of the stop RumbleExpired sends. */
+    virtual void RumbleStopSent(OSAction *action TARGET,
+                                IOReturn status,
+                                uint32_t actualByteCount) TYPE(IOHIDDevice::CompleteReport);
+
+private:
+    /* Wakes RumbleExpired at ivars->rumbleUntil. */
+    void armRumbleTimer(long now) LOCALONLY;
+
+    /* Once: cancels the timer and the actions (Stop, or a failed Start). */
+    void cancelRumbleExpiry() LOCALONLY;
+};
+
+#endif /* XPadHIDGamepad_h */

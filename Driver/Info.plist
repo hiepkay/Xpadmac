@@ -36,6 +36,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -67,6 +69,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -98,6 +102,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -129,6 +135,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -160,6 +168,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -191,6 +201,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -222,6 +234,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -253,6 +267,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -284,6 +300,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -315,6 +333,8 @@
 			<string>XPad360Gamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -344,6 +364,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -373,6 +395,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -402,6 +426,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -431,6 +457,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -460,6 +488,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -489,6 +519,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -522,6 +554,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -551,6 +585,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -580,6 +616,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -609,6 +647,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -638,6 +678,8 @@
 			<string>XPadGIPAudio</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -667,6 +709,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -692,6 +736,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<true/>
 			<key>bDeviceClass</key>
@@ -717,6 +763,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -742,6 +790,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -767,6 +817,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -792,6 +844,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -819,6 +873,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -844,6 +900,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -869,6 +927,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -894,6 +954,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -919,6 +981,8 @@
 			<string>XPadGIPDevice</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>XPadWindowsDescriptors</key>
 			<false/>
 			<key>bDeviceClass</key>
@@ -944,6 +1008,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -973,6 +1039,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1002,6 +1070,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1031,6 +1101,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1060,6 +1132,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1089,6 +1163,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1122,6 +1198,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1151,6 +1229,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1180,6 +1260,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1209,6 +1291,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1238,6 +1322,8 @@
 			<string>XPadGIPGamepad</string>
 			<key>IOUserServerName</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
 			<key>bConfigurationValue</key>
 			<string>*</string>
 			<key>bInterfaceClass</key>
@@ -1253,8 +1339,114 @@
 			<key>idVendor</key>
 			<integer>4341</integer>
 		</dict>
+		<key>XPadGameSirBT</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>AppleUserHIDDevice</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOProviderClass</key>
+			<string>IOHIDInterface</string>
+			<key>IOUserClass</key>
+			<string>XPadBTGamepad</string>
+			<key>IOUserServerName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>ProductID</key>
+			<integer>4130</integer>
+			<key>Transport</key>
+			<string>Bluetooth</string>
+			<key>VendorID</key>
+			<integer>13623</integer>
+		</dict>
+		<key>XPadGameSirHID</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>AppleUserHIDDevice</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOProviderClass</key>
+			<string>IOUSBHostInterface</string>
+			<key>IOUserClass</key>
+			<string>XPadHIDGamepad</string>
+			<key>IOUserServerName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>bConfigurationValue</key>
+			<integer>1</integer>
+			<key>bInterfaceNumber</key>
+			<integer>0</integer>
+			<key>idProduct</key>
+			<integer>4130</integer>
+			<key>idVendor</key>
+			<integer>13623</integer>
+		</dict>
+		<key>XPadGameSirKeys</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>IOUserService</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOProviderClass</key>
+			<string>IOUSBHostInterface</string>
+			<key>IOUserClass</key>
+			<string>XPadGameSirKeys</string>
+			<key>IOUserServerName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>bConfigurationValue</key>
+			<integer>1</integer>
+			<key>bInterfaceNumber</key>
+			<integer>1</integer>
+			<key>idProduct</key>
+			<integer>4130</integer>
+			<key>idVendor</key>
+			<integer>13623</integer>
+		</dict>
+		<key>XPadGameSirKeys_XInput</key>
+		<dict>
+			<key>CFBundleIdentifier</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>CFBundleIdentifierKernel</key>
+			<string>com.apple.kpi.iokit</string>
+			<key>IOClass</key>
+			<string>IOUserService</string>
+			<key>IOProbeScore</key>
+			<integer>100000</integer>
+			<key>IOProviderClass</key>
+			<string>IOUSBHostInterface</string>
+			<key>IOUserClass</key>
+			<string>XPadGameSirKeys</string>
+			<key>IOUserServerName</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			<key>IOUserServerOneProcess</key>
+			<true/>
+			<key>bConfigurationValue</key>
+			<integer>1</integer>
+			<key>bInterfaceNumber</key>
+			<integer>1</integer>
+			<key>idProduct</key>
+			<integer>4106</integer>
+			<key>idVendor</key>
+			<integer>13623</integer>
+		</dict>
 	</dict>
 	<key>OSBundleUsageDescription</key>
-	<string>Makes Xbox One (GIP) and third-party Xbox 360 (XInput) controllers work as an Xbox Wireless Controller.</string>
+	<string>Makes Xbox One and GameSir controllers work as an Xbox Wireless Controller.</string>
 </dict>
 </plist>

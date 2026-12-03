@@ -1,7 +1,6 @@
 /*
- * The GIP host (Shared/gip.c): the pad's frames from a real capture of a
- * VID 0x3537 dock (docs/research/gip_bringup_capture.log; its device ID
- * replaced by 00 11 22 33 44 55) replayed frame by frame,
+ * The GIP host (Shared/gip.c): the pad's frames from the real GameSir G7 Pro
+ * run (docs/research/capture_gip_async_plain.log) replayed frame by frame,
  * the identification step and the bring-up, input decoding, the Guide
  * button, acknowledgements, chunks, modules, the vendor quirks and timers,
  * rumble frames, and a fuzz run.
@@ -100,7 +99,7 @@ static int rx_input(gip_t *g, long now, xpad_state *st, rec *r, uint8_t seq, con
 
 /* A pad already brought up and active: Hello, identification, bring-up,
  * status. Uses sequence numbers seq_sys 1..3 (identify, START, LED), seq_sec
- * 1 (security, or a VID 0x3537 pad's Host Hello) and seq_vend 1. */
+ * 1 (security, or a GameSir's Host Hello) and seq_vend 1. */
 static void bring_up(gip_t *g, xpad_state *st, rec *r, uint16_t vid, uint16_t pid, int opts)
 {
     gip_init(g, "pad", vid, pid, opts, 0);
@@ -156,7 +155,7 @@ static void test_capture_replay(const char *research)
     FILE *f;
 
     TEST("gip capture replay");
-    snprintf(path, sizeof path, "%s/gip_bringup_capture.log", research);
+    snprintf(path, sizeof path, "%s/capture_gip_async_plain.log", research);
     f = fopen(path, "r");
     CHECK(f != NULL);
     if (!f) return;
@@ -172,7 +171,7 @@ static void test_capture_replay(const char *research)
         if (sscanf(line, " [%ld] claim%n", &t, &pos) == 1 && pos) {
             /* The probe called gip_init right after claiming the interface. */
             t_open = t;
-            gip_init(&g, "dock", 0x3537, 0x1004, 0, t_open);
+            gip_init(&g, "g7", 0x3537, 0x1004, 0, t_open);
             xpad_state_reset(&st);
             g.reads = 1;
             last = t_open;
@@ -250,10 +249,10 @@ static void test_capture_replay(const char *research)
         }
         from = (unsigned long)at + 1;
     }
-    CHECK(test_log_find(0, "gip dock +770 tx identify: 04 20 01 00 -> ok") >= 0);
-    CHECK(test_log_find(0, "gip dock +770 wait-hello -> wait-up (hello)") >= 0);
-    CHECK(test_log_find(0, "gip dock +870 bring-up 1 (no identification reply in 100 ms)") >= 0);
-    CHECK(test_log_find(0, "gip dock +870 tx start: 05 20 02 01 00 -> ok") >= 0);
+    CHECK(test_log_find(0, "gip g7 +770 tx identify: 04 20 01 00 -> ok") >= 0);
+    CHECK(test_log_find(0, "gip g7 +770 wait-hello -> wait-up (hello)") >= 0);
+    CHECK(test_log_find(0, "gip g7 +870 bring-up 1 (no identification reply in 100 ms)") >= 0);
+    CHECK(test_log_find(0, "gip g7 +870 tx start: 05 20 02 01 00 -> ok") >= 0);
 
     /* Status and input came while it was identifying: taken in, but the pad
      * goes ACTIVE only after the bring-up, and that came after them. */
@@ -272,14 +271,14 @@ static void test_capture_replay(const char *research)
     CHECK_EQ(st.lt, 0); CHECK_EQ(st.rt, 0);
 
     gip_lost(&g, t_gone);
-    CHECK(test_log_find(0, "gip dock +2140 lost: wait-up, 1 hello, 1 status, 1 input, 1 bring-up(s), last frame +801") >= 0);
+    CHECK(test_log_find(0, "gip g7 +2140 lost: wait-up, 1 hello, 1 status, 1 input, 1 bring-up(s), last frame +801") >= 0);
 }
 
 /* ---- bring-up ---------------------------------------------------------------- */
 
 static void test_hello_starts_bring_up(void)
 {
-    /* The captured Hello (docs/DESIGN.md), device ID replaced. */
+    /* The G7 Pro's Hello (docs/DESIGN.md). */
     static const uint8_t hello[32] = { 0x02, 0x20, 0x02, 0x1c, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x00,
                                        0x00, 0x37, 0x35, 0x04, 0x10, 0x01, 0x00, 0x02, 0x00, 0x49, 0x02,
                                        0x02, 0x00, 0x02, 0x0e, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00 };
@@ -288,8 +287,8 @@ static void test_hello_starts_bring_up(void)
     rec r;
     long t;
 
-    TEST("gip waits for the hello (VID 0x3537 quirk)");
-    gip_init(&g, "dock", 0x3537, 0x1004, 0, 0);
+    TEST("gip waits for the GameSir hello");
+    gip_init(&g, "g7", 0x3537, 0x1004, 0, 0);
     xpad_state_reset(&st);
     rec_clear(&r);
     test_log_clear();
@@ -298,7 +297,7 @@ static void test_hello_starts_bring_up(void)
     CHECK_EQ(r.n, 0);
     g.reads = 1;
     for (t = 0; t < 10000; t += 20) gip_tick(&g, t, rec_send, &r);
-    CHECK_EQ(r.n, 0);                           /* a VID 0x3537 pad is never brought up blind */
+    CHECK_EQ(r.n, 0);                           /* a GameSir is never brought up blind */
     CHECK_EQ(g.hint, 0);
     gip_tick(&g, 10000, rec_send, &r);
     CHECK_EQ(g.hint, 1);
@@ -324,7 +323,7 @@ static void test_hello_starts_bring_up(void)
     CHECK_EQ(r.n, 5);
     EXPECT_FRAME(&r, 1, 0x05, 0x20, 0x02, 0x01, 0x00);
     EXPECT_FRAME(&r, 2, 0x0a, 0x20, 0x03, 0x03, 0x00, 0x01, 0x14);
-    EXPECT_HOST_HELLO(&r, 3, 0x01);             /* VID 0x3537: authenticated (gip_auth.c) */
+    EXPECT_HOST_HELLO(&r, 3, 0x01);             /* a GameSir: authenticated (gip_auth.c) */
     EXPECT_FRAME(&r, 4, 0x09, 0x00, 0x01, 0x09, 0x00, 0x0f, 0x00, 0x00, 0x00, 0x00, 0xff, 0x00, 0xeb);
     CHECK_EQ(g.state, GIP_WAIT_UP);
     CHECK(!gip_up(&g));
@@ -347,12 +346,12 @@ static void test_hello_starts_bring_up(void)
     for (; t < 60000; t += 20) gip_tick(&g, t, rec_send, &r);
     CHECK_EQ(r.n, 1);
     EXPECT_FRAME(&r, 0, 0x06, 0x20, 0x02, 0x02, 0x01, 0x00);
-    CHECK(test_log_find(0, "gip dock +12110 auth given up (no answer): security complete as without it") >= 0);
+    CHECK(test_log_find(0, "gip g7 +12110 auth given up (no answer): security complete as without it") >= 0);
     CHECK_EQ(g.auth.state, GIP_AUTH_FAILED);
     CHECK_EQ(g.state, GIP_ACTIVE);
 
     TEST("gip hello again while waiting");
-    gip_init(&g, "dock", 0x3537, 0x1004, GIP_OPT_FAKE_AUTH, 0);   /* the handshake holds it back: test_auth */
+    gip_init(&g, "g7", 0x3537, 0x1004, GIP_OPT_FAKE_AUTH, 0);   /* the handshake holds it back: test_auth */
     g.reads = 1;
     rec_clear(&r);
     rx_bytes(&g, 1000, &st, &r, hello, (int)sizeof hello);
@@ -383,7 +382,7 @@ static void test_identify(void)
     rec r;
 
     TEST("gip chunked identification reply -> bring-up at its end");
-    gip_init(&g, "dock", 0x3537, 0x1004, 0, 0);
+    gip_init(&g, "g7", 0x3537, 0x1004, 0, 0);
     g.reads = 1;
     xpad_state_reset(&st);
     rec_clear(&r);
@@ -430,7 +429,7 @@ static void test_identify(void)
     CHECK_EQ(g.bursts, 1);
 
     TEST("gip identifying: status, Guide and input skip nothing");
-    gip_init(&g, "dock", 0x3537, 0x1004, 0, 0);
+    gip_init(&g, "g7", 0x3537, 0x1004, 0, 0);
     g.reads = 1;
     xpad_state_reset(&st);
     rec_clear(&r);
@@ -462,7 +461,7 @@ static void test_identify(void)
     CHECK_EQ(st.buttons, XPAD_BTN_B | XPAD_BTN_GUIDE);
 
     TEST("gip a reply that does not end: bring-up 500 ms after the request");
-    gip_init(&g, "dock", 0x3537, 0x1004, 0, 0);
+    gip_init(&g, "g7", 0x3537, 0x1004, 0, 0);
     g.reads = 1;
     rec_clear(&r);
     test_log_clear();
@@ -586,7 +585,7 @@ static void test_vendor_quirks(void)
     CHECK_EQ(r.n, 4);
 
     TEST("gip GIP_OPT_BLIND");
-    gip_init(&g, "dock", 0x3537, 0x1004, GIP_OPT_BLIND, 0);
+    gip_init(&g, "g7", 0x3537, 0x1004, GIP_OPT_BLIND, 0);
     g.reads = 1;
     rec_clear(&r);
     gip_tick(&g, 0, rec_send, &r);
@@ -955,7 +954,7 @@ static void test_rumble(void)
     uint8_t b[16];
 
     TEST("gip rumble frame");
-    gip_init(&g, "dock", 0x3537, 0x1004, 0, 0);
+    gip_init(&g, "g7", 0x3537, 0x1004, 0, 0);
     m.strong = 100; m.weak = 50; m.lt = 10; m.rt = 20;
     memset(b, 0xEE, sizeof b);
     CHECK_EQ(gip_rumble(&g, &m, 1234, b, (int)sizeof b), 13);

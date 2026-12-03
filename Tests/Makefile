@@ -3,13 +3,13 @@
 # Shared/xpad_xbox_desc.c is what the generator makes from the capture, that
 # auth_vectors.h is what gen_auth_vectors.py makes (with OpenSSL's checks),
 # that every driver personality is one IOUSBHostFamily can match, and that
-# the dext's entitlements are the ones the driver needs.
+# the dext's XPAD_BT=0 entitlements are its usual ones less transport.hid.
 #
 #   make -C Tests              everything (the default)
 #   make -C Tests test         unit tests only
 #   make -C Tests driverkit    DriverKit build check of Shared/*.c only
 #   make -C Tests personalities  Driver/Info.plist matching-key check only
-#   make -C Tests entitlements Driver/XPadDriver.entitlements check only
+#   make -C Tests entitlements Driver/XPadDriver{,-noBT}.entitlements check only
 #   make -C Tests desc         regenerate Shared/xpad_xbox_desc.c from the .bin
 #   make -C Tests auth-vectors regenerate auth_vectors.h (python3 and openssl)
 #   make -C Tests clean
@@ -40,13 +40,14 @@ SAN          ?= -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit
 OPT          := -O1 -g
 CPPFLAGS     := -I$(SHARED) -I.
 
-SHARED_SRC := $(SHARED)/xpad_core.c $(SHARED)/xpad_xbox_desc.c \
+SHARED_SRC := $(SHARED)/xpad_core.c $(SHARED)/xpad_xbox_desc.c $(SHARED)/xpad_gamesir.c $(SHARED)/xpad_gamesir_bt.c \
               $(SHARED)/xpad_x360.c $(SHARED)/gip.c $(SHARED)/gip_auth.c $(SHARED)/gip_crypto.c
 SHARED_HDR := $(SHARED)/xpad.h $(SHARED)/gip.h $(SHARED)/gip_auth.h $(SHARED)/gip_crypto.h
 CORE_OBJ   := $(B)/xpad_core.o $(B)/xpad_xbox_desc.o $(B)/gip.o $(B)/gip_auth.o $(B)/gip_crypto.o
 HARNESS    := $(B)/test.o $(B)/xpad_log_host.o $(B)/hid_walk.o
 
-TESTS := $(B)/test_desc $(B)/test_xbox $(B)/test_x360 $(B)/test_gip $(B)/test_crypto $(B)/test_auth
+TESTS := $(B)/test_desc $(B)/test_xbox $(B)/test_gamesir_o0 $(B)/test_gamesir_o1 \
+         $(B)/test_gamesir_o2 $(B)/test_gamesir_bt $(B)/test_x360 $(B)/test_gip $(B)/test_crypto $(B)/test_auth
 
 .PHONY: all test driverkit desc desc-check auth-vectors auth-vectors-check personalities entitlements clean
 .DEFAULT_GOAL := all
@@ -59,6 +60,10 @@ test: $(TESTS)
 	@set -e; \
 	$(B)/test_desc $(RESEARCH); \
 	$(B)/test_xbox; \
+	$(B)/test_gamesir_o0; \
+	$(B)/test_gamesir_o1; \
+	$(B)/test_gamesir_o2; \
+	$(B)/test_gamesir_bt; \
 	$(B)/test_x360; \
 	$(B)/test_gip $(RESEARCH); \
 	$(B)/test_crypto; \
@@ -73,15 +78,27 @@ $(B):
 $(B)/%.o: $(SHARED)/%.c $(SHARED_HDR) | $(B)
 	$(CC) $(STD) $(OPT) $(SHARED_WARN) $(SAN) $(CPPFLAGS) -c $< -o $@
 
+$(B)/xpad_gamesir_o%.o: $(SHARED)/xpad_gamesir.c $(SHARED_HDR) | $(B)
+	$(CC) $(STD) $(OPT) $(SHARED_WARN) $(SAN) $(CPPFLAGS) -DXPAD_GAMESIR_RUMBLE_ORDER=$* -c $< -o $@
+
 # ---- the harness and the tests ---------------------------------------------
 
 $(B)/%.o: %.c test.h hid_walk.h $(SHARED_HDR) | $(B)
 	$(CC) $(STD) $(OPT) $(WARN) $(SAN) $(CPPFLAGS) -c $< -o $@
 
+$(B)/test_gamesir_o%.o: test_gamesir.c test.h $(SHARED_HDR) | $(B)
+	$(CC) $(STD) $(OPT) $(WARN) $(SAN) $(CPPFLAGS) -DXPAD_GAMESIR_RUMBLE_ORDER=$* -c $< -o $@
+
 $(B)/test_desc: $(B)/test_desc.o $(CORE_OBJ) $(HARNESS)
 	$(CC) $(SAN) $^ -o $@
 
 $(B)/test_xbox: $(B)/test_xbox.o $(CORE_OBJ) $(HARNESS)
+	$(CC) $(SAN) $^ -o $@
+
+$(B)/test_gamesir_o%: $(B)/test_gamesir_o%.o $(B)/xpad_gamesir_o%.o $(CORE_OBJ) $(HARNESS)
+	$(CC) $(SAN) $^ -o $@
+
+$(B)/test_gamesir_bt: $(B)/test_gamesir_bt.o $(B)/xpad_gamesir_bt.o $(CORE_OBJ) $(HARNESS)
 	$(CC) $(SAN) $^ -o $@
 
 $(B)/test_x360: $(B)/test_x360.o $(B)/xpad_x360.o $(CORE_OBJ) $(HARNESS)
@@ -140,11 +157,12 @@ personalities:
 	    $(PYTHON) -I check_personalities.py $(DRIVER)/Info.plist; \
 	else echo "personalities: no $(PYTHON); check skipped"; fi
 
-# ---- the dext's entitlements ------------------------------------------------------
+# ---- the dext's entitlements, with and without Bluetooth (XPAD_BT) ----------------
 
 entitlements:
 	@if command -v $(PYTHON) >/dev/null 2>&1; then \
-	    $(PYTHON) -I check_entitlements.py $(DRIVER)/XPadDriver.entitlements $(DRIVER)/Info.plist; \
+	    $(PYTHON) -I check_entitlements.py $(DRIVER)/XPadDriver.entitlements \
+	        $(DRIVER)/XPadDriver-noBT.entitlements $(DRIVER)/Info.plist; \
 	else echo "entitlements: no $(PYTHON); check skipped"; fi
 
 clean:

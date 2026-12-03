@@ -1,10 +1,10 @@
 /*
  * XPad360Gamepad: an Xbox 360 wired (XInput) pad's interface 0
  * (FF/5D/01), published as an Xbox Wireless Controller (045E:0B13,
- * Bluetooth LE descriptor): third-party wired 360 pads, and pads with an
- * XInput mode ("Xbox 360 Controller for Windows"). Apple's
- * XboxGamepad.dext drives only Microsoft's own 045E:028E, which this
- * never matches.
+ * Bluetooth LE descriptor). The GameSir G7 Pro's XInput mode (3537:100A,
+ * "Xbox 360 Controller for Windows", entered with Xbox + Share for about
+ * 3 s on the cable) is one; Apple's XboxGamepad.dext drives only
+ * Microsoft's own 045E:028E, which this never matches.
  *
  * The messages are Shared/xpad_x360.c; this class moves their bytes, as
  * XPadGIPGamepad does for GIP: two interrupt-IN reads always queued, never
@@ -12,8 +12,9 @@
  * transfer that failed (a bounded number of times in a row). Messages for
  * the pad (the LED at start, rumble) go through a FIFO, one OUT transfer
  * in flight at a time, from one buffer the dext allocated itself. A 20 ms
- * timer stops a rumble whose play time ran out and resends a rumble that
- * failed. Input message 0x00
+ * timer stops a rumble whose play time ran out, resends a rumble that
+ * failed, and republishes the report when the Share button (read by
+ * XPadGameSirKeys on interface 1, XPadShare.h) changed. Input message 0x00
  * becomes report 1; rumble report 3 becomes the 360 rumble message.
  *
  * SPDX-License-Identifier: GPL-3.0-or-later

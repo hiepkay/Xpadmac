@@ -1,404 +1,418 @@
 # XPadMac
 
-**English** · [Tiếng Việt](README.vi.md)
+XPadMac là một driver DriverKit cho macOS. Nó làm cho **tay cầm Xbox One có dây (giao thức GIP)** mà macOS bỏ qua, và tay cầm **GameSir G7 Pro**, hiện ra như một **Xbox Wireless Controller** (`045E:0B13`). Từ đó các game dùng GameController framework, System Settings › Game Controllers, Safari (Gamepad API) và các ứng dụng IOHID đều thấy một tay cầm Xbox chuẩn, có cả rung.
 
-XPadMac is a DriverKit driver for macOS. It makes **wired Xbox One / Xbox Series controllers (the GIP protocol)** and **third-party wired Xbox 360 controllers (XInput)** that macOS ignores show up as an **Xbox Wireless Controller** (`045E:0B13`). Games that use the GameController framework, System Settings › Game Controllers, Safari (Gamepad API) and IOHID apps then see a standard Xbox controller, rumble included.
+XPadMac không phải kext và không cần tắt SIP. Phiên bản hiện tại là 0.1.0, bản thử nghiệm.
 
-XPadMac is not a kext and does not need SIP turned off. The current version is 0.1.0, an early release.
+Đọc nhanh: [Cài đặt](#cài-đặt) · [Kiểm tra](#kiểm-tra) · [Xử lý sự cố](#xử-lý-sự-cố) · [Gỡ cài đặt](#gỡ-cài-đặt) · [Giới hạn](#giới-hạn)
 
-Quick links: [Requirements](#requirements) · [Build and install](#build-and-install) · [Using XPadMac](#using-xpadmac) · [Troubleshooting](#troubleshooting) · [Updating](#updating-the-driver) · [Uninstalling](#uninstalling) · [Limitations and distribution](#limitations-and-distribution)
+## Vấn đề
 
-## Why XPadMac exists
+**macOS chỉ điều khiển 4 tay cầm Xbox có dây.** Driver có sẵn của Apple, `/System/Library/DriverExtensions/XboxGamepad.dext`, chỉ khớp 4 mã sản phẩm của Microsoft: `045E:028E` (Xbox 360 có dây), `045E:02EA` (Xbox One S), `045E:0B00` (Elite Series 2) và `045E:0B12` (Xbox Series X|S). Không driver nào nhận các tay cầm GIP còn lại: Xbox One đời đầu, Elite Series 1, PDP, PowerA, Hori, Razer, 8BitDo, GameSir… macOS không đặt configuration USB cho chúng nên chúng không có interface nào. Với game, tay cầm như chưa được cắm.
 
-**macOS drives only four wired Xbox controllers.** Apple's built-in driver, `/System/Library/DriverExtensions/XboxGamepad.dext`, matches only four Microsoft product IDs: `045E:028E` (Xbox 360 wired), `045E:02EA` (Xbox One S), `045E:0B00` (Elite Series 2) and `045E:0B12` (Xbox Series X|S). No driver takes any other GIP controller: the original Xbox One pads, the Elite Series 1, and the GIP pads, docks and receivers of PDP, PowerA, Hori, Razer, 8BitDo and other vendors. macOS never sets a USB configuration for them, so they have no interfaces at all. To a game, the controller is not plugged in.
+**GameSir G7 Pro tự rơi về chế độ HID, và GameController bỏ qua chế độ này.** Lúc mới cắm, G7 Pro nhận dạng là thiết bị GIP: `3537:1003` qua cáp, `3537:1004` qua dock sạc hoặc receiver (các phiên bản khác dùng PID khác, xem [bảng](#tay-cầm-được-hỗ-trợ)). Qua cáp, vì không có máy chủ GIP nào bắt tay, sau khoảng 1 giây nó chuyển sang tay cầm HID thường `3537:1022`. Qua dock, nó thường nằm yên ở `1004`: chưa được cấu hình, không có interface, macOS bỏ qua. Nó cũng có thể chuyển sang `1022`, ví dụ sau khi một chương trình cấu hình nó mà không bắt tay GIP kịp. Đã vào `1022` thì nó ở đó cho tới khi mất điện. Ở `1022`, macOS gắn driver HID chung (`AppleUserHIDDrivers`). Game SDL hay IOHID có bảng ánh xạ cho tay cầm này vẫn dùng được, nhưng **GameController không bao giờ liệt kê nó**: `+[GCController supportsHIDDevice:]` trả về YES trong khi `GCController.controllers()` vẫn rỗng (đã tái hiện trên macOS 27.0.1 và 27.2). Game Mac, Apple Arcade và Safari đều đọc tay cầm qua GameController.
 
-**Third-party Xbox 360 pads have no driver either.** macOS configures them (they are usually composite devices), but nothing takes their XInput interface (`FF/5D/01`), so games do not see them.
+**Vì sao không làm tay cầm ảo trong userspace.** Cách dễ nhất là đọc tay cầm thật bằng IOUSBHost hoặc libusb, rồi tạo một thiết bị HID ảo (`IOHIDUserDevice`, hoặc `HIDVirtualDevice` của CoreHID). Nhưng API đó cần entitlement hạn chế `com.apple.developer.hid.virtual.device`:
 
-**A fallback HID mode does not help.** Some third-party pads switch to a plain HID gamepad mode when no GIP host answers them. macOS's generic HID driver takes that mode, but **GameController does not list it**: it is not one of the controllers Apple knows. XPadMac keeps the pad in GIP mode by answering it at once.
+- phải xin Apple duyệt: Account Holder của team gửi một "Capability Request", và có yêu cầu đã chờ nhiều tháng;
+- không có bản "Development";
+- kernel từ chối chương trình không có entitlement, chạy bằng root cũng vậy. Cách lách duy nhất là tắt AMFI, tức là tắt SIP.
 
-**Why not a virtual controller in user space.** The simplest design would read the real pad with IOUSBHost or libusb and create a virtual HID device (`IOHIDUserDevice`, or CoreHID's `HIDVirtualDevice`). That API needs the restricted entitlement `com.apple.developer.hid.virtual.device`:
+Ngược lại, **mọi entitlement DriverKit đều có bản "Development"**: team Apple Developer trả phí nào cũng dùng được mà không cần Apple duyệt, và một dext ký development vẫn chạy khi SIP bật. Vì thế XPadMac là một DriverKit extension.
 
-- Apple must approve it: the team's Account Holder files a Capability Request, and some requests have waited for months;
-- it has no "Development" variant;
-- the kernel kills a program that lacks it, even one running as root. The only way around that is to turn off AMFI, which means turning off SIP.
+**Vì sao phải giả làm tay cầm Xbox Bluetooth.** Với thiết bị HID do một dext không phải của Apple tạo ra, kernel chỉ cho khớp các personality GameController có `GCIOMatchVirtual=true`. Đó là các mã Xbox Bluetooth (`045E:0B13`, `0B20`…). Plugin `XboxOneHIDServicePlugin` của Apple còn đòi `VendorID` 0x045E, `Transport` khác `"USB"` và PID nằm trong danh sách của nó. Vì vậy driver mang danh tính của một Xbox Wireless Controller qua Bluetooth LE. Bằng chứng (disassembly, thread Apple DTS, mã Linux và SDL) nằm trong `docs/research/`, thiết kế chi tiết nằm trong `docs/DESIGN.md`.
 
-**Every DriverKit entitlement has a "Development" variant**, which any paid Apple Developer team may use without asking Apple, and a development-signed dext runs with SIP on. So XPadMac is a DriverKit extension.
-
-**Why it poses as a Bluetooth Xbox controller.** For a HID device created by a dext that is not Apple's, the kernel only lets the GameController personalities marked `GCIOMatchVirtual=true` match. Those are the Bluetooth Xbox IDs (`045E:0B13`, `0B20`, …). Apple's `XboxOneHIDServicePlugin` also requires `VendorID` 0x045E, a `Transport` other than `"USB"`, and a product ID from its list. So the driver takes the identity of an Xbox Wireless Controller over Bluetooth LE. The evidence (disassembly, Apple DTS forum threads, Linux and SDL code) is in `docs/research/`; the detailed design is in [`docs/DESIGN.md`](docs/DESIGN.md).
-
-## What XPadMac does
+## XPadMac làm gì
 
 ```text
-GIP pad (FF/47/D0)      ─► XPadGIPDevice ─► XPadGIPGamepad ──┐
-XInput pad (FF/5D/01)   ─► XPad360Gamepad ───────────────────┼─► HID "Xbox Wireless Controller" 045E:0B13
-                                                             │   Transport BluetoothLowEnergy
-                                                             ▼
-                                              GameController · Safari · IOHID apps
+GameSir 3537:1022 (HID)  ─► XPadHIDGamepad ──────────────────────┐
+                                                                 ├─► HID "Xbox Wireless Controller" 045E:0B13
+Tay cầm GIP (FF/47/D0)   ─► XPadGIPDevice ─► XPadGIPGamepad ─────┘   Transport BluetoothLowEnergy
+                                                                                 │
+                                                                                 ▼
+                                                          GameController · Safari · ứng dụng IOHID
 ```
 
-XPadMac has three parts:
+XPadMac gồm ba phần:
 
-- **XPadDriver**, the DriverKit extension `<prefix>xpadmac.driver.dext`, embedded in the app at `Contents/Library/SystemExtensions`. It has four classes:
-  - **`XPadGIPDevice`** works on the USB device, like Apple's `XboxUSBDevice`. It reads the configuration descriptor; if there is a GIP interface (`FF/47/D0`) it sets the configuration so the interfaces appear, otherwise it declines the device (an Xbox 360 / XInput pad, for example).
-  - **`XPadGIPGamepad`** is the GIP host on interface 0 (`FF/47/D0`). It brings the pad up, sends acknowledgements, reassembles chunked frames and keeps the pad alive; the state machine comes from AnyPad and lives in `Shared/gip.c`. It reads input `0x20` at full precision (16-bit sticks, 10-bit triggers), the Guide button and the Share button (Series layout), and sends GIP rumble to all four motors: the two main motors and the two trigger motors. For pads that need it, it performs **real GIP authentication**, the host side of the RSA (v1) and ECDH (v2) handshakes, as Linux's xone does (`Shared/gip_auth.c`).
-  - **`XPadGIPAudio`** puts the GIP audio interface (interface 1) on alternate setting 0, as xone does; some third-party pads wait for that request. XPadMac does not carry audio.
-  - **`XPad360Gamepad`** takes the XInput interface (`FF/5D/01`) of third-party wired Xbox 360 pads (`Shared/xpad_x360.c`), with two-motor rumble.
-- **XPadMac.app**, a SwiftUI app with four sections: **Driver**, **Controllers**, **Polling Rate** and **USB Diagnostics** (see [Using XPadMac](#using-xpadmac)).
-- **xpadctl**, a command-line diagnostic tool (`doctor`, `hid`, `gc`, and `gip` when built with libusb).
+- **XPadDriver**: DriverKit extension `com.example.xpadmac.driver.dext`, nằm trong ứng dụng ở `Contents/Library/SystemExtensions`. Nó có ba lớp:
+  - **`XPadHIDGamepad`** nhận GameSir `3537:1022` (interface 0) và dịch nó. Mỗi báo cáo HID 9 byte của GameSir được giải mã (`Shared/xpad_gamesir.c`) rồi đóng lại thành báo cáo Xbox số 1, dài 17 byte. Lệnh rung (báo cáo ra số 3) thành báo cáo rung 4 byte của GameSir.
+  - **`XPadGIPDevice`** làm việc ở cấp thiết bị USB, giống `XboxUSBDevice` của Apple. Nó đọc configuration descriptor; nếu có interface GIP (`FF/47/D0`) thì đặt configuration để các interface hiện ra, nếu không có thì từ chối thiết bị (ví dụ tay cầm Xbox 360/XInput).
+  - **`XPadGIPGamepad`** là máy chủ GIP trên interface 0 (`FF/47/D0`). Nó lo khởi động tay cầm, ack, ghép frame bị chia nhỏ và keep-alive; máy trạng thái lấy từ AnyPad, nằm trong `Shared/gip.c`. Nó đọc input `0x20` với độ chính xác đầy đủ (cần analog 16 bit, cò 10 bit), nút Guide và nút Share (bố cục Series), và gửi lệnh rung GIP cho cả 4 motor: hai motor chính và hai motor ở cò.
+- **XPadMac.app**: ứng dụng SwiftUI có ba mục.
+  - **Trình điều khiển**: cài, gỡ và xem trạng thái driver.
+  - **Tay cầm**: những tay cầm GameController đang thấy, xem trực tiếp, nút **Thử rung**.
+  - **Chẩn đoán USB**: thiết bị USB của GameSir và Microsoft, và driver nào đang nhận từng thiết bị.
+- **xpadctl**: công cụ dòng lệnh để chẩn đoán (`doctor`, `hid`, `rumble-probe`, `gc`, `gip`).
 
-The driver publishes this identity:
+Driver công bố danh tính sau:
 
 - `VendorID` 0x045E, `ProductID` 0x0B13, `VersionNumber` 0x0517;
 - `Transport` `"BluetoothLowEnergy"`, `Product` `"Xbox Wireless Controller"`, `Manufacturer` `"Microsoft"`;
-- the 283-byte report descriptor of a real controller over BLE, verbatim;
-- the diagnostic property `XPadSource`, `"GIP vvvv:pppp"` or `"X360 vvvv:pppp"`, which names the real pad.
+- report descriptor dùng nguyên 283 byte của một tay cầm thật qua BLE;
+- thuộc tính `XPadSource` để chẩn đoán, có giá trị `"GameSir 3537:1022"` hoặc `"GIP vvvv:pppp"`.
 
-### Supported controllers
+### Tay cầm được hỗ trợ
 
-The list comes from the 43 `IOKitPersonalities` in `Driver/Info.plist`.
+Danh sách này lấy từ `IOKitPersonalities` trong `Driver/Info.plist`, gồm 47 personality.
 
-| Vendor | VID | What matches | Personalities |
+| Tay cầm | VID | Điều kiện khớp | Personality |
 | --- | --- | --- | --- |
-| Microsoft Xbox One (2013, 2015), Elite Series 1 | `045E` | only `02D1`, `02DD`, `02E3` | `XPadGIPDevice_Microsoft`, `XPadGIPGamepad_Microsoft`, `XPadGIPAudio_Microsoft` |
-| 8BitDo | `2DC8` | any GIP product | `…_8BitDo` |
-| GameSir | `3537` | any GIP product | `…_GameSir` |
-| Hori | `0F0D` | any GIP product | `…_Hori` |
-| Hyperkin | `2E24` | any GIP product | `…_Hyperkin` |
-| Mad Catz | `0738` | any GIP product | `…_MadCatz` |
-| PDP | `0E6F` | any GIP product | `…_PDP` |
-| PowerA | `24C6`, `20D6` | any GIP product | `…_PowerA`, `…_PowerA_BDA` |
-| Razer | `1532` | any GIP product | `…_Razer` |
-| Turtle Beach | `10F5` | any GIP product | `…_TurtleBeach` |
-| Every vendor above except Microsoft, Xbox 360 (XInput) pads | as in the vendor's row | interface 0 `FF/5D/01` (255/93/1) on a device macOS has configured (composite) | `XPad360Gamepad_<Vendor>` |
+| GameSir, chế độ HID ("Android") | `3537` | đúng `3537:1022`, configuration 1, interface 0 | `XPadGameSirHID` → `XPadHIDGamepad` |
+| GameSir, chế độ Xbox (GIP) | `3537` | mọi PID GIP | `XPadGIPDevice_GameSir`, `XPadGIPGamepad_GameSir` |
+| GameSir và các hãng bên dưới, chế độ Xbox 360 (XInput, ví dụ G7 Pro `3537:100a`) | như hàng của hãng | interface 0 `FF/5D/01` (255/93/1), thiết bị đã được cấu hình (composite) | `XPad360Gamepad_<Hãng>` → `XPad360Gamepad`; nút Share của GameSir qua `XPadGameSirKeys_XInput` (interface 1) |
+| PDP | `0E6F` | mọi PID GIP | `…_PDP` |
+| PowerA | `24C6`, `20D6` | mọi PID GIP | `…_PowerA`, `…_PowerA_BDA` |
+| Hori | `0F0D` | mọi PID GIP | `…_Hori` |
+| Razer | `1532` | mọi PID GIP | `…_Razer` |
+| 8BitDo | `2DC8` | mọi PID GIP | `…_8BitDo` |
+| Turtle Beach | `10F5` | mọi PID GIP | `…_TurtleBeach` |
+| Hyperkin | `2E24` | mọi PID GIP | `…_Hyperkin` |
+| Mad Catz | `0738` | mọi PID GIP | `…_MadCatz` |
+| Microsoft Xbox One (2013, 2015), Elite Series 1 | `045E` | chỉ `02D1`, `02DD`, `02E3` | `…_Microsoft` |
 
-"Any GIP product" means: `XPadGIPDevice_<Vendor>` matches the vendor's devices with `bDeviceClass` 255 (vendor-specific), `XPadGIPGamepad_<Vendor>` matches interface 0 and `XPadGIPAudio_<Vendor>` interface 1 with class/subclass/protocol `FF/47/D0` (255/71/208). `XPadGIPDevice` declines a class-255 device that has no GIP interface.
+"Mọi PID GIP" nghĩa là: `XPadGIPDevice_<Hãng>` khớp thiết bị có `bDeviceClass` 255 (vendor-specific) của hãng đó, và `XPadGIPGamepad_<Hãng>` khớp interface 0 có class/subclass/protocol `FF/47/D0` (255/71/208). Thiết bị class 255 nào không có interface GIP sẽ bị `XPadGIPDevice` từ chối.
 
-Controllers that need special handling (vendor quirks) are recognised by their VID, as xone and SDL do. A quirk can make the driver wait for the pad's Hello however long it takes, perform real GIP authentication by default, ask for the serial number, or send Windows-style descriptor requests before configuring the device. The quirks are described in `docs/DESIGN.md`.
+Các mã đã biết của GameSir G7 Pro, tất cả đều VID `3537`:
 
-Most vendors in the table are matched the way Linux xpad and xone match them, by VID and GIP/XInput interface, and **have not been tested on real hardware**. If your controller works (or does not), please [open an issue](https://github.com/hiepkay/Xpadmac/issues) with the output of `xpadctl doctor`.
+| Phiên bản | Cáp | Dock / receiver |
+| --- | --- | --- |
+| White Tri-Mode | `1003` | `1004` |
+| Shadow Ember | `109b` | `109c` |
+| Amazon | `10ba` | `10bb` |
+| Zenless Zone Zero | `105d` | `105e` |
+| Wuchang | `10a7` | `10a8` |
+| Chế độ HID, mọi phiên bản | `1022` | `1022` |
 
-### Not supported
+`100a` là chế độ Xbox 360 (XInput) của G7 Pro ("Xbox 360 Controller for Windows", vào bằng Xbox + Share giữ khoảng 3 giây khi cắm cáp); `XPad360Gamepad` nhận nó.
 
-- **Bluetooth.** macOS already supports Xbox Series and Xbox One S controllers over Bluetooth; XPadMac is USB only (cable, or a USB dock or receiver that speaks GIP).
-- **The Xbox 360 wireless receiver** (`FF/5D/81`), and Xbox 360 pads whose USB device is vendor class (`bDeviceClass` 255, as Microsoft's own are): only composite devices, which macOS configures itself, get their XInput interface.
-- **Audio** (headset jack, chat), the battery level (the 283-byte descriptor has no battery report), LED control, and vendors' configuration or firmware-update software.
-- **Microsoft controllers macOS already drives** (`045E:028E`, `02EA`, `0B00`, `0B12`): Apple's driver keeps them, and `XPad360Gamepad` never matches Microsoft's VID.
-- **A third-party pad's fallback HID mode** (after the pad has left GIP): unplug it and plug it in again so it starts in GIP.
+XPadMac cố ý không đụng tới:
 
-## Requirements
+- 4 PID mà Apple đã hỗ trợ (`045E:028E`, `02EA`, `0B00`, `0B12`): driver của Apple vẫn điều khiển chúng;
+- tay cầm Xbox 360 của Microsoft (`045E:028E`): Apple đã hỗ trợ (`XPad360Gamepad` chỉ khớp các hãng khác);
+- tay cầm Bluetooth: Apple đã tự hỗ trợ Xbox Series và One S qua Bluetooth.
 
-- A Mac with **Apple silicon** or an **Intel** processor. XPadMac is developed on macOS 27.2 on Apple silicon. The app declares macOS 14 as its minimum, but versions before 27 have not been tested. The app and the driver are built for both arm64 and x86_64, but Intel Macs have not been tested.
-- SIP **on**, as normal. XPadMac does not need it off.
-- **Xcode** with the DriverKit SDK (developed with Xcode 27), and the Command Line Tools (`clang`, `python3`).
-- **[XcodeGen](https://github.com/yonaskolb/XcodeGen) 2.46 or later**: `brew install xcodegen` ([Homebrew](https://brew.sh)).
-- A **paid Apple Developer Program** team, signed in to Xcode. Free personal teams do not get the DriverKit entitlements. For `make build` to register your Mac and create the App IDs and profiles itself, your role in the team must be Admin or Account Holder; otherwise ask an Admin to add your Mac's Provisioning UDID (see [Step 2](#step-2-register-your-mac)).
-- An administrator password on the Mac, to allow the driver.
-- Optional: `brew install libusb` for the `xpadctl gip` command; `openssl` for the authentication-vector check in `make test` (skipped without it).
+GameSir G7 Pro là tay cầm dùng để phát triển. Các hãng khác được khớp theo VID và interface GIP như Linux xpad và xone làm, nhưng **chưa được thử trên phần cứng thật**.
 
-## Build and install
+## Yêu cầu
 
-Run every command below in the top folder of the source tree (the one with the `Makefile`). `make help` lists the targets and shows the team and prefix in use. You can run `make test` first to check the C core and the personalities; it needs no account.
+- Mac Apple silicon. XPadMac được phát triển trên macOS 27.2 (Mac mini M2). Ứng dụng khai báo tối thiểu macOS 14, nhưng các bản trước 27 chưa được thử. Driver được build cho cả x86_64, nhưng máy Intel chưa được thử.
+- SIP **bật**, như bình thường. XPadMac không cần tắt SIP.
+- Xcode 27, có DriverKit SDK, và Command Line Tools (cung cấp `clang` và `python3`).
+- [xcodegen](https://github.com/yonaskolb/XcodeGen) 2.46 trở lên: `brew install xcodegen`.
+- Một team **Apple Developer Program trả phí**, đăng nhập trong Xcode. Team cá nhân miễn phí không có entitlement DriverKit. Để `make build` tự đăng ký máy Mac và tạo App ID cùng profile, tài khoản cần quyền Admin hoặc Account Holder. Nếu không có quyền đó, nhờ Admin thêm Provisioning UDID của máy (xem [Bước 2](#bước-2-build-có-ký)).
+- Mật khẩu quản trị của máy, để cho phép driver.
+- Tuỳ chọn: `brew install libusb` để có lệnh `xpadctl gip`.
 
-### Step 0: Get the source
+## Cài đặt
 
-```sh
-git clone https://github.com/hiepkay/Xpadmac.git
-cd Xpadmac
-```
+Chạy mọi lệnh dưới đây trong thư mục gốc của mã nguồn (thư mục có `Makefile`). `make help` liệt kê các target. Có thể chạy `make test` trước để kiểm tra phần lõi C và các personality.
 
-The commands in the steps below run in this folder.
+### Bước 1: Đăng nhập Xcode và chọn team
 
-### Step 1: Set your team and bundle ID prefix
+1. Mở **Xcode › Settings… › Accounts**, bấm **+**, chọn **Apple ID** và đăng nhập bằng tài khoản thuộc team trả phí.
+2. Lấy Team ID: [developer.apple.com/account](https://developer.apple.com/account) › Membership details.
+3. Đặt team và tiền tố bundle ID. Mặc định là team `ABCDE12345` với tiền tố `com.example.`, cho ra hai bundle ID:
+   - ứng dụng: `com.example.xpadmac`;
+   - driver: `com.example.xpadmac.driver`.
 
-1. Open **Xcode › Settings… › Accounts**, click **+**, choose **Apple ID**, and sign in with an account in a paid team.
-2. Find your Team ID: [developer.apple.com/account](https://developer.apple.com/account) › Membership details.
-3. Create `Config.local.xcconfig` in the top folder. It is git-ignored; do not edit `Config.xcconfig`, which leaves the team empty and uses the placeholder prefix `com.example.`:
+   Mỗi App ID chỉ thuộc về một team. Nếu bạn dùng team khác, hãy dùng tiền tố riêng của bạn (kết thúc bằng dấu chấm):
 
-   ```text
-   DEVELOPMENT_TEAM = ABCDE12345
-   BUNDLE_ID_PREFIX = com.yourname.
+   ```sh
+   export TEAM=ABCDE12345 PREFIX=com.example.
    ```
 
-   The prefix ends with a dot and must be your own (a reverse domain you control, for example), because an App ID belongs to one team. The bundle IDs are then:
-   - app: `<prefix>xpadmac`;
-   - driver: `<prefix>xpadmac.driver`.
+   `Makefile` đọc `TEAM`, `PREFIX` và `CONFIG` (`Debug`, mặc định, hoặc `Release`) từ biến môi trường hoặc từ dòng lệnh (`make build TEAM=… PREFIX=…`). Export như trên thì mọi lệnh `make` sau dùng cùng giá trị.
 
-   The `Makefile` reads both values from `Config.xcconfig`, then from `Config.local.xcconfig`; the command line or the environment wins (`make build TEAM=… PREFIX=…`). `make build` stops at once, with instructions, when there is no team, when the prefix is still `com.example.`, or when it does not end with a dot.
+> Lưu ý: khi build bằng `make`, `DEVELOPMENT_TEAM` và `BUNDLE_ID_PREFIX` luôn được truyền trên dòng lệnh `xcodebuild`, nên đặt chúng trong `Config.local.xcconfig` **không có tác dụng**. `Config.local.xcconfig` chỉ dùng cho các thiết lập khác (xem phần [Rung](#rung-sai-motor-ở-chế-độ-hid)), hoặc khi build thẳng trong Xcode.
 
-### Step 2: Register your Mac
-
-A development-signed driver runs only on a Mac that its provisioning profile lists by the Mac's **Provisioning UDID**. Find it in **System Information › Hardware › Provisioning UDID**, or with:
-
-```sh
-system_profiler SPHardwareDataType | grep 'Provisioning UDID'
-```
-
-`make build` passes `-allowProvisioningDeviceRegistration` to Xcode, which registers the Mac in your team for you (Admin or Account Holder role). Otherwise, add it by hand at [Certificates, Identifiers & Profiles › Devices](https://developer.apple.com/account/resources/devices/list) as a **macOS** device.
-
-> **Apple silicon pitfall: Hardware UUID versus Provisioning UDID.** On an Apple silicon Mac, System Information shows both a *Hardware UUID* and a *Provisioning UDID*, and they differ. Profiles must list the **Provisioning UDID**. If the Mac was registered earlier by its Hardware UUID (older tools did this), Xcode's automatic Mac App Development profile for the app is tied to that record and macOS refuses to run the app ("No matching profile found"). Registering the Provisioning UDID afterwards does not fix the app either: the portal then records it as an iOS device ("iPod"), which macOS App Development profiles leave out. The driver's DriverKit profile lists such a record, so the driver is fine; only the app needs one of these ways out:
->
-> - `make build APP_PROFILE="<name>"`: sign the app manually with a **macOS App Development** profile from the portal that lists the Provisioning UDID (xcodebuild downloads it by name);
-> - `make build APP_DEVID_PROFILE="<name>"`: re-sign the app with a **Developer ID** profile, which lists no devices. Create a Developer ID profile for the app's App ID (`<prefix>xpadmac`, with the System Extension capability), download it and double-click it to install it; a Developer ID Application certificate with its private key must be in your keychain. Xcode will not embed a dext signed with another certificate, so the app and driver are built as usual and then `Tools/resign-app.py` re-signs only the app's outer bundle (with the hardened runtime, without `get-task-allow`). The driver keeps its development signature and profile, and macOS only requires that both are from the same team.
-
-### Step 3: Build signed
+### Bước 2: Build có ký
 
 ```sh
 make build
 ```
 
-This:
+Lệnh này làm ba việc:
 
-1. checks the team and prefix (`check-signing`);
-2. generates `XPadMac.xcodeproj` from `project.yml` (XcodeGen);
-3. runs `xcodebuild … -allowProvisioningUpdates -allowProvisioningDeviceRegistration`, which registers the Mac if needed and creates the App IDs and development profiles with the `DriverKit`, `DriverKit USB Transport` and `DriverKit Family HID Device` entitlements (Development variants) for the driver and `System Extension` for the app;
-4. gives the build its own version number, `CFBundleVersion` = the UTC time as DAYS.HOUR.MINUTE with days counted from 2020-01-01, so macOS sees each build as a new driver;
-5. checks that the driver is inside the app with valid personalities (`make check-product`), and that each embedded profile lists this Mac's Provisioning UDID and grants every restricted entitlement its bundle is signed with (`make check-profiles`). Either check failing fails the build.
+1. tạo `XPadMac.xcodeproj` từ `project.yml` (xcodegen);
+2. chạy `xcodebuild … -allowProvisioningUpdates -allowProvisioningDeviceRegistration`. Lệnh này đăng ký máy Mac (theo Provisioning UDID) vào team, tạo App ID và profile development có các entitlement `DriverKit`, `DriverKit USB Transport` và `DriverKit Family HID Device` (bản Development);
+3. kiểm tra driver nằm trong gói ứng dụng và các personality của nó (`make check-product`).
 
-The first time, macOS may ask whether `codesign` may use your keychain key; choose **Always Allow**. A successful build ends with:
+Lần đầu, macOS có thể hỏi quyền cho `codesign` dùng khoá trong Keychain; chọn **Always Allow**. Build thành công thì dòng cuối là:
 
 ```text
-Built (signed for team …, build …): build/DerivedData/Build/Products/Debug/XPadMac.app
+Built (signed for team …): build/DerivedData/Build/Products/Debug/XPadMac.app
 ```
 
-`make build-unsigned` builds the same code without signing, so it needs no account or team (it works with the `com.example.` prefix). That build only checks that everything compiles; **its driver cannot be installed**.
+Nếu muốn, kiểm tra xem profile của driver có UDID của máy này không:
 
-### Step 4: Install the app in /Applications
+```sh
+UDID=$(system_profiler SPHardwareDataType | awk '/Provisioning UDID/ {print $3}')
+DEXT=build/DerivedData/Build/Products/${CONFIG:-Debug}/XPadMac.app/Contents/Library/SystemExtensions/${PREFIX:-com.example.}xpadmac.driver.dext
+security cms -D -i "$DEXT/embedded.provisionprofile" | grep -q "$UDID" && echo "Profile có UDID $UDID" || echo "Profile THIẾU UDID $UDID"
+```
+
+`make build-unsigned` build cùng mã nhưng không ký, nên không cần tài khoản. Bản đó chỉ để kiểm tra biên dịch và **không cài được**.
+
+### Bước 3: Cài ứng dụng vào /Applications
 
 ```sh
 make install
 ```
 
-This removes any old `/Applications/XPadMac.app`, copies the new build there with `ditto`, and opens it. macOS activates system extensions only from an app in `/Applications`; run from anywhere else, the app's **Driver** section shows "The app is not in /Applications". `make install` also warns when the app or the driver has no embedded provisioning profile (a `make build-unsigned` build).
+Lệnh này xoá bản cũ `/Applications/XPadMac.app`, chép bản vừa build vào đó bằng `ditto`, rồi mở ứng dụng. macOS chỉ kích hoạt system extension từ ứng dụng nằm trong `/Applications`. Nếu chạy ứng dụng từ chỗ khác, mục **Trình điều khiển** sẽ cảnh báo "Ứng dụng chưa nằm trong /Applications".
 
-### Step 5: Turn the driver on and allow it
+### Bước 4: Bấm "Cài đặt driver"
 
-1. In XPadMac, open **Driver** and turn on the driver switch (or click **Install Driver**). The status changes to **Waiting for your approval**.
-2. Click **Open System Settings** and go to **System Settings › General › Login Items & Extensions › Driver Extensions**. Turn on **XPadMac** and enter an administrator password.
-3. Back in the app, the status must be **Installed and running**, with the message "The driver is on. Unplug and replug the controller (or the dock)." If the app says a restart is needed to finish, restart the Mac.
+Trong XPadMac, mở mục **Trình điều khiển** và bấm **Cài đặt driver**. Nếu driver đã có sẵn, nút này tên là **Cài lại / cập nhật driver**. Trạng thái sẽ chuyển sang **Đang chờ bạn cho phép**.
 
-### Step 6: Plug the controller in again
+### Bước 5: Cho phép driver trong System Settings
 
-1. Quit any program that may be holding the controller's USB device, above all **Google Chrome** (Gamepad API / WebUSB). Only one program can open a USB device at a time; if Chrome holds the pad, the driver cannot.
-2. Unplug the USB cable (the pad's, or the dock's or receiver's) and plug it in again. **Do not hold any button** while you plug it in.
-3. Wireless pads on a dock or receiver: press the Xbox button to turn the pad on. Some receivers only report a pad once it has connected.
+Bấm **Mở Cài đặt hệ thống**, vào **System Settings › General › Login Items & Extensions › Driver Extensions**. Trên macOS tiếng Việt, đường dẫn là **Cài đặt hệ thống › Cài đặt chung › Mục đăng nhập & tiện ích mở rộng › Tiện ích mở rộng driver**. Bật **XPadMac** và nhập mật khẩu quản trị.
 
-The pad should now appear in the app's **Controllers** section and in System Settings › Game Controllers as an **Xbox Wireless Controller**.
+Quay lại ứng dụng. Trạng thái phải là **Đã cài đặt và đang chạy**, kèm thông báo "Đã cài đặt driver. Hãy rút ra và cắm lại tay cầm." Nếu ứng dụng báo "Cần khởi động lại máy để hoàn tất thay đổi driver", hãy khởi động lại.
 
-## Using XPadMac
+### Bước 6: Cắm lại tay cầm
 
-### The app
+1. Thoát các ứng dụng có thể đang giữ thiết bị USB của tay cầm, nhất là **Google Chrome** (Gamepad API/WebUSB). Mỗi thiết bị USB chỉ một chương trình mở được tại một lúc. Nếu Chrome đang giữ tay cầm, driver không mở được nó.
+2. Rút cáp USB ra (cáp của tay cầm, hoặc cáp của dock hay receiver) rồi cắm lại. **Không giữ nút nào** trong lúc cắm.
+3. GameSir: bấm nhanh nút Xbox để bật tay cầm. Receiver của GameSir chỉ báo có tay cầm khi tay cầm đã kết nối.
 
-- **Driver**: the driver's status and an on/off switch (also in the window's toolbar). Turning it on activates the driver; turning it off, after a confirmation, deactivates it. A driver that is installed but switched off in System Settings can only be switched back on there, so the switch opens System Settings in that case. **Install Driver** (**Reinstall / Update Driver** once installed) installs the driver bundled in the app, or replaces the installed one with it. **Technical Details** shows the driver's bundle ID, the version bundled in the app and the app's location. If the bundled driver has the same version as the installed one, the app says so: macOS keeps the running one in that case.
-- **Controllers**: the controllers GameController sees, each with a live view in which every button, both sticks, both triggers and the D-pad light up as you use them. **Test Rumble** buzzes the left motor, the right motor, the left trigger, the right trigger and then all of them, one second each (only the motors GameController reports).
-- **Polling Rate**: pick a HID gamepad, click **Start**, and measure how many input reports per second reach macOS. It shows the current rate (1 s), the average, the peak and the declared rate (`ReportInterval`), the interval statistics (minimum, mean, median, p99, maximum, jitter) and a chart of the last 30 seconds. Devices labelled **XPadMac** are the controllers the driver publishes, so their rate is the one games receive; unlabelled devices show their own raw rate. Keep both sticks moving while you measure: GIP pads only send reports when something changes, and silences over 250 ms count as pauses, not intervals. The device is opened shared, so games keep working during the measurement.
-- **USB Diagnostics**: the Xbox controllers attached over USB (the supported vendors' class-255 devices, and any device with a GIP or XInput interface), how each is configured, and which driver class sits on it (XPadMac's `XPadGIPDevice` / `XPadGIPGamepad` / `XPadGIPAudio` / `XPad360Gamepad`, Apple's, or none), with hints. It refreshes itself when a device is plugged in or removed.
+Không cần bấm tổ hợp nút nào: driver nhận cả chế độ GIP lẫn chế độ HID `1022`.
 
-### xpadctl
+## Kiểm tra
 
 ```sh
-make tool                          # builds Tools/xpadctl/xpadctl (add WITH_LIBUSB=1 for the gip command)
-Tools/xpadctl/xpadctl doctor       # checks everything, with hints; read-only, sends nothing to the pad
-Tools/xpadctl/xpadctl gc           # the controller as GameController sees it, 10 times a second (Ctrl-C quits)
+make tool                          # build Tools/xpadctl/xpadctl (thêm WITH_LIBUSB=1 để có lệnh gip)
+Tools/xpadctl/xpadctl doctor       # kiểm tra toàn bộ, kèm gợi ý; chỉ đọc, không gửi gì tới tay cầm
+Tools/xpadctl/xpadctl gc           # xem tay cầm qua GameController, 10 lần/giây (Ctrl-C để thoát)
 ```
 
-| Command | What it does |
-| --- | --- |
-| `xpadctl doctor` | A ✅/⚠️/❌ verdict, with hints, for: the system, SIP, the USB devices, the HID gamepads, GameController, the XPadMac system extension, and the app (in /Applications, driver embedded, signed so that macOS will install it). It exits with status 1 if any item is ❌. |
-| `xpadctl hid [--vid V --pid P] [--all] [--seconds N]` | Prints each raw HID report, and the decoded state for the XPad device. Default: `045E:0B13`; `--vid`/`--pid` pick another device (raw bytes only); `--all` prints every report, not only changes. |
-| `xpadctl gc [--seconds N]` | A live GameController view in the terminal: name, buttons, sticks and triggers. |
-| `xpadctl gip [options]` | Only with `make tool WITH_LIBUSB=1`. Runs the GIP host in user space with libusb, to test the protocol without the driver. `--auth`, `--fake-auth` and `--serial` force real authentication, the fake "authentication complete", or the serial-number request; `xpadctl gip --help` lists the rest. It seizes the USB device and sends GIP traffic to the pad, so **do not run it while the driver is driving the pad**. |
-
-When everything works, the key lines of `xpadctl doctor` look like this (abridged, one GIP pad `vvvv:pppp`):
+`xpadctl doctor` in một kết luận ✅/⚠️/❌ cho mỗi mục: Hệ thống, SIP, Thiết bị USB, Tay cầm HID, GameController, Driver XPadMac, Ứng dụng. Nó thoát với mã 1 nếu có mục ❌. Khi mọi thứ chạy đúng, các dòng chính trông như sau (rút gọn, GameSir trên dock):
 
 ```text
-== USB devices (Xbox controllers: GIP and XInput) ==
-✅ vvvv:pppp "…" — GIP, driver XPadGIPDevice, XPadGIPAudio, XPadGIPGamepad running
+== Thiết bị USB (tay cầm Xbox/GIP và GameSir) ==
+✅ 3537:1004 "GameSir-G7 Pro" — GIP, driver XPadGIPDevice, XPadGIPGamepad đang chạy
 
-== HID controllers (IOHIDManager) ==
-✅ 045e:0b13 "Xbox Wireless Controller" transport BluetoothLowEnergy — XPad device
-     XPadSource = "GIP vvvv:pppp", driver XPadGIPGamepad
+== Tay cầm HID (IOHIDManager) ==
+✅ 045e:0b13 "Xbox Wireless Controller" transport BluetoothLowEnergy — thiết bị XPad
+     XPadSource = "GIP 3537:1004", driver XPadGIPGamepad
 
 == GameController ==
-✅ "Xbox Wireless Controller" — category "…", extendedGamepad
+✅ "Xbox Wireless Controller" — loại "…", extendedGamepad
 
-== XPadMac driver (System Extension) ==
-✅ The driver is enabled (activated enabled).
+== Driver XPadMac (System Extension) ==
+✅ Driver đã được bật (activated enabled).
 
-== App ==
-✅ /Applications/XPadMac.app 0.1.0 (2505.9.41) (driver included, signed)
+== Ứng dụng ==
+✅ /Applications/XPadMac.app 0.1.0 (1794120678) (có driver đi kèm, đã ký)
 ```
 
-The **App** item reads the signatures of both the app and the driver. If it says the app is not signed so that macOS will install its driver, `/Applications/XPadMac.app` is a `make build-unsigned` build (or lacks an entitlement or profile): rebuild with `make build`, then `make install`.
+Mục Ứng dụng đọc cả chữ ký của ứng dụng và driver. Nếu nó ghi "là bản chưa ký đúng: macOS sẽ không cài driver của nó", thì `/Applications/XPadMac.app` là bản `make build-unsigned` (hoặc thiếu entitlement hay provisioning profile): build lại bằng `make build` rồi `make install`.
 
-### Languages
+Nếu GameSir đang ở chế độ HID, mục USB sẽ ghi "GameSir chế độ HID, driver XPadHIDGamepad đang chạy" và `XPadSource = "GameSir 3537:1022"`. Như vậy cũng đúng.
 
-The app follows the macOS language: English, or Vietnamese when Vietnamese is the preferred language. `xpadctl` prints English only.
+Những cách kiểm tra khác:
 
-## Troubleshooting
+- `xpadctl gc` phải liệt kê một tay cầm Xbox. Nút, cần analog và cò trên màn hình phải chạy theo tay cầm thật. `xpadctl gc --seconds 10` tự thoát sau 10 giây.
+- Trong ứng dụng, mục **Tay cầm** phải hiện **Xbox Wireless Controller** và xem trực tiếp được. Nút **Thử rung** rung tay cầm 0,6 giây. Mục **Chẩn đoán USB** cho biết driver nào đang gắn vào từng thiết bị và tự làm mới khi cắm hoặc rút.
+- System Settings › Game Controllers phải thấy tay cầm.
+- `xpadctl hid` in từng báo cáo HID thô kèm trạng thái đã giải mã, cho cả thiết bị XPad `045E:0B13` lẫn GameSir `3537:1022`. Thêm `--all` để in mọi báo cáo, `--vid V --pid P` để chọn thiết bị khác.
 
-Always start with `Tools/xpadctl/xpadctl doctor`: it tells you which ID macOS sees the pad under, which driver has it and which program holds it.
+## Xử lý sự cố
 
-> In zsh, the default macOS shell, `log` is a shell built-in. The commands below therefore call `/usr/bin/log`; typing `log stream …` fails with `too many arguments`.
+Luôn bắt đầu bằng `Tools/xpadctl/xpadctl doctor`: nó cho biết macOS đang thấy tay cầm ở mã nào, driver nào đang nhận nó và chương trình nào đang giữ nó.
 
-### Driver log
+> Trong zsh (shell mặc định của macOS), `log` là một lệnh có sẵn của shell. Vì vậy các lệnh dưới đây gọi `/usr/bin/log`; gõ `log stream …` sẽ báo lỗi `too many arguments`.
 
-Every line the driver logs starts with `XPad:`. Run this, then unplug and replug the pad. It shows the ID the pad was matched under, the GIP bring-up and authentication, and any USB pipe errors:
+### Tổ hợp nút GameSir "không có tác dụng"
 
-```sh
-/usr/bin/log stream --predicate 'eventMessage CONTAINS "XPad:"'
-```
+**Với XPadMac thì không cần tổ hợp nào.** Chế độ GIP (`1003`, `1004`, `109b`…) do `XPadGIPDevice` và `XPadGIPGamepad` nhận, chế độ HID `1022` do `XPadHIDGamepad` nhận.
 
-For a pad that needs authentication, a good handshake logs `auth v1: client finish verified` (or v2), then `tx auth complete`.
+Khi driver chưa chạy, **không tổ hợp nào làm tay cầm hiện ra trong GameController**, nên thấy tổ hợp nào cũng "không hoạt động" là bình thường. Mọi chế độ của G7 Pro đều có VID `3537`, mà cả driver Xbox lẫn GameController của Apple đều không nhận VID này. Tổ hợp chỉ đổi qua lại giữa những danh tính mà GameController bỏ qua.
 
-### The driver stays "terminating for upgrade"
+Các tổ hợp trong FAQ của GameSir, để tham khảo:
 
-`systemextensionsctl list` shows the old driver as `[terminating for upgrade via delegate]`, or the app says the change takes effect after a restart: macOS cannot remove a driver while a device is still using it. **Restart the Mac.** Next time, unplug the controllers (and dock or receiver) before you update or turn off the driver; then no restart is needed.
+| Tổ hợp | Tác dụng | Ghi chú |
+| --- | --- | --- |
+| Share + Menu, giữ khoảng 4 giây (đèn Xbox nháy 2 lần) | bật hoặc tắt chế độ HID "Android" (`1022`) | Chế độ này được giữ cả sau khi tắt nguồn. Theo gamesir-linux-tools, nó còn **xoá các nút đã gán lại** trên profile đang dùng và trên lớp Shift. |
+| Xbox + M (nút Mode), giữ khoảng 4 giây (đèn Xbox nháy 2 lần) | "reset PID": FAQ gợi ý dùng tổ hợp này khi tay cầm kẹt ở chế độ HID | |
+| Xbox + Share, giữ 3 giây | đổi giữa GIP và XInput ("Xbox 360 Controller for Windows", `3537:100a`) | `XPad360Gamepad` nhận chế độ XInput. |
+| **Tránh:** giữ Xbox + Menu, hoặc View + Xbox + Menu, **trong lúc cắm** | vào chế độ cập nhật firmware (DFU) hoặc hiệu chỉnh | |
 
-### Another program is holding the controller
+Cách đúng là cắm mà không giữ nút nào, bấm nhanh nút Xbox, rồi chạy `xpadctl doctor` để xem mã hiện tại. Nếu doctor ghi "GameSir chế độ Xbox 360 (XInput)" (`100a`), tay cầm đang ở chế độ XInput, do `XPad360Gamepad` nhận.
 
-The USB section of `doctor` shows "programs using this USB device: …" with each program's name and pid. The usual culprit is Google Chrome; otherwise any program that opens USB devices directly (libusb, WebUSB), `xpadctl gip` included. Quit it, then unplug and replug the pad. The Polling Rate meter reports `kIOReturnExclusiveAccess` when another app has seized a HID device.
+### Tay cầm kẹt ở 3537:1022
 
-### The pad switches to its HID mode
+Khi driver đang chạy, `1022` vẫn dùng được: `XPadHIDGamepad` biến nó thành Xbox Wireless Controller, có đủ nút, cần analog, nút Xbox và nút Share. Nhưng **ở chế độ HID tay cầm không rung**. Đã thử report LED 4 byte, SET_REPORT và lệnh vendor `A2 03` của SDL; tay cầm bỏ qua hoặc từ chối tất cả. Cần analog và cò cũng chỉ có 8 bit.
 
-Some third-party pads leave GIP for a fallback HID mode (with another product ID) when no GIP host answers in time, for example when they were plugged in before the driver was running. GameController does not see that mode. Once the driver is running, unplug and replug the pad (for a wireless pad, turn it off and on again), **without holding any button**. If the pad has a button combination to choose its mode (see the vendor's manual), choose Xbox / PC (XInput), not Android / HID.
+**Muốn có rung, hãy dùng chế độ Xbox (GIP) qua dock 2.4G.** Đã kiểm chứng trên G7 Pro trắng (dock `3537:1004`, firmware tay cầm 1.2.585.2):
 
-### The Xbox (Home) button does nothing in an app
+1. Bật tay cầm ở chế độ 2.4G, kết nối với dock, dock cắm vào Mac.
+2. Giữ **Share + Menu khoảng 4 giây** cho tới khi đèn Xbox nháy 2 lần. Nếu chế độ HID đang bật, thao tác này tắt nó. Chế độ được lưu lại sau khi tắt nguồn. Nhớ rằng thao tác này có thể xoá các nút đã gán lại trên profile đang dùng.
+3. Rút cáp USB của dock rồi cắm lại.
 
-That is how macOS treats a real Xbox controller too: it keeps the Home button for a system gesture and hands it only to the **frontmost** app that takes it over. XPadMac's Controllers view takes it, so the button lights there while XPadMac is in front; `xpadctl gc` shows it as `Home`.
+Khi chế độ HID còn bật, dock vẫn ghé qua `1004` khoảng 2 giây rồi tự chuyển sang `1022`, dù máy chủ làm gì. Khi đã tắt, dock ở hẳn `1004`. Driver làm xác thực GIP thật như Windows và Linux xone (RSA-2048 với chứng chỉ "Xbox Accessories Class Prod", mất khoảng 2 giây). Sau đó có rung (cả hai motor chính và hai motor cò), nút Xbox và nút Share.
 
-### The driver does not load
+Log xác nhận (`/usr/bin/log stream --predicate 'eventMessage CONTAINS "XPad:"'`): `auth v1: client finish verified`, rồi `tx auth complete`.
 
-1. **Status.** Look at the app's **Driver** section, or run:
+**Cáp cắm thẳng vào tay cầm (`3537:1003`) không dùng được chế độ Xbox trên macOS.** Tay cầm đọc cách máy chủ lấy configuration descriptor lúc nhận diện. macOS lấy 64 byte, khác Windows (255 byte). Tay cầm ngắt ngay trong lúc macOS nhận diện, trước khi driver nào kịp chạy, nên driver không sửa được; Linux cũng phải dùng quirk `r` cho chuyện này. Qua cáp, tay cầm chạy ở chế độ HID `1022`, không có rung.
+
+Nếu doctor ghi "GameSir chế độ HID (Android): macOS chỉ thấy HID thường, GameController không liệt kê", thì driver chưa nhận tay cầm. Xem hai mục ngay dưới đây.
+
+### Chương trình khác đang giữ tay cầm
+
+Mục USB của doctor có dòng "chương trình đang dùng thiết bị USB này: … (pid N)". Thủ phạm hay gặp là Google Chrome. Ngoài ra là bất kỳ chương trình nào mở thẳng thiết bị USB (libusb, WebUSB), kể cả `xpadctl gip`. Thoát chương trình đó rồi rút ra cắm lại tay cầm.
+
+### Driver không nạp
+
+1. **Trạng thái.** Xem mục **Trình điều khiển** trong ứng dụng, hoặc chạy:
 
    ```sh
    systemextensionsctl list | grep -i xpadmac
    ```
 
-   - `[activated enabled]`: the driver is running.
-   - `[activated waiting for user]`: not yet allowed; redo [Step 5](#step-5-turn-the-driver-on-and-allow-it).
-   - no line: not installed; turn the driver on in the app.
-2. **App location.** The app must run from `/Applications/XPadMac.app`. If macOS runs it from a temporary copy (App Translocation), the app warns. Run `make install` again.
-3. **Signature, profile and entitlements.** These messages all come from a build that is not signed right:
-   - "The app lacks the entitlement to install a system extension…": an unsigned build (`make build-unsigned`);
-   - "The driver's code signature is invalid…" or "macOS rejected the driver during validation…": the profile does not list this Mac, or the app and the driver are not from the same team.
+   - `[activated enabled]`: driver đang chạy.
+   - `[activated waiting for user]`: chưa cho phép, làm lại [Bước 5](#bước-5-cho-phép-driver-trong-system-settings).
+   - Không có dòng nào: chưa cài, làm lại [Bước 4](#bước-4-bấm-cài-đặt-driver).
+2. **Vị trí ứng dụng.** Ứng dụng phải chạy từ `/Applications/XPadMac.app`. Nếu macOS chạy nó từ một bản sao tạm (App Translocation), ứng dụng sẽ cảnh báo. Chạy `make install` lại.
+3. **Chữ ký và profile.** Các thông báo sau đều do bản build không đúng:
+   - "Ứng dụng thiếu quyền cài system extension": bản build không ký (`make build-unsigned`).
+   - "Chữ ký mã của driver không hợp lệ…" hoặc "macOS từ chối driver khi kiểm tra…": profile không có máy này, hoặc ứng dụng và driver không cùng một team.
 
-   Check with:
+   Kiểm tra bằng các lệnh sau:
 
    ```sh
-   DEXT=$(ls -d /Applications/XPadMac.app/Contents/Library/SystemExtensions/*.dext)
-   system_profiler SPHardwareDataType | grep 'Provisioning UDID'       # this Mac's UDID
+   DEXT=/Applications/XPadMac.app/Contents/Library/SystemExtensions/${PREFIX:-com.example.}xpadmac.driver.dext
+   system_profiler SPHardwareDataType | grep 'Provisioning UDID'       # UDID của máy này
    security cms -D -i "$DEXT/embedded.provisionprofile" | plutil -p - | grep -A3 -E '"ProvisionedDevices"|"TeamIdentifier"'
-   codesign -d --entitlements - "$DEXT"                                # driverkit, transport.usb, family.hid.device
-   codesign -dv "$DEXT" 2>&1 | grep -E 'Authority|TeamIdentifier'     # Apple Development, same team as the app
-   python3 Tests/check_profiles.py /Applications/XPadMac.app "$DEXT"   # what make build checks
+   codesign -d --entitlements - "$DEXT"                                # phải có driverkit, transport.usb, family.hid.device
+   codesign -dv "$DEXT" 2>&1 | grep -E 'Authority|TeamIdentifier'     # Apple Development, cùng team với ứng dụng
    ```
 
-   If the profile lacks the UDID, add the Mac to the team (see [Step 2](#step-2-register-your-mac), including the Apple silicon pitfall), then `make build && make install` and turn the driver on again.
-4. **Activation log.** Run this in a Terminal window, then turn the driver on:
+   Profile thiếu UDID thì thêm máy vào team (Certificates, Identifiers & Profiles › Devices, hoặc nhờ Admin), rồi `make build && make install` và cài lại.
+4. **Log kích hoạt.** Mở lệnh này trong một cửa sổ Terminal rồi bấm **Cài đặt driver**:
 
    ```sh
    /usr/bin/log stream --style compact --predicate 'process == "sysextd" OR process == "kernelmanagerd" OR eventMessage CONTAINS[c] "dext"'
    ```
 
-### The driver runs but the pad does not appear
+### Driver đang chạy nhưng tay cầm không hiện ra
 
-- Read the **USB devices** section of `doctor`:
-  - "GIP controller with no driver: macOS ignores it (not configured, no interfaces)": no personality matched. The pad's vendor is not in the [table](#supported-controllers), or the driver is not enabled.
-  - "XPadGIPDevice configured it, but XPadGIPGamepad has not attached to interface 0": read the driver log.
-  - "configured, but no XPad driver": another program or driver holds the interface; see [above](#another-program-is-holding-the-controller).
-- If `doctor` says "The XPad driver created a HID device, but GameController lists no controllers": unplug and replug. If it persists, [open an issue](https://github.com/hiepkay/Xpadmac/issues) with the output of `xpadctl doctor` and the driver log.
+- Đọc mục **Thiết bị USB** của doctor:
+  - "tay cầm GIP chưa có driver… (chưa cấu hình, không có giao diện)": không personality nào khớp. Hãng của tay cầm không có trong [bảng](#tay-cầm-được-hỗ-trợ), hoặc driver chưa được bật.
+  - "XPadGIPDevice đã cấu hình nhưng XPadGIPGamepad chưa nhận giao diện 0": xem log driver bên dưới.
+  - "đã cấu hình nhưng không có driver XPad": một chương trình hoặc driver khác đang giữ interface. Xem [mục trên](#chương-trình-khác-đang-giữ-tay-cầm).
+- Log của driver: mọi dòng log của driver đều bắt đầu bằng `XPad:`. Chạy lệnh dưới đây rồi rút ra cắm lại tay cầm. Log cho thấy tay cầm được nhận ở mã nào, quá trình bắt tay GIP và lỗi pipe USB, nếu có.
 
-## Updating the driver
+  ```sh
+  /usr/bin/log stream --predicate 'eventMessage BEGINSWITH "XPad:"'
+  ```
 
-After changing the code or pulling a new version:
+- Nếu doctor báo ❌ "Driver XPad đã tạo thiết bị HID nhưng GameController không liệt kê tay cầm nào": rút ra cắm lại. Nếu vẫn vậy, gửi kết quả `xpadctl doctor` và log ở trên cho người phát triển.
 
-1. Unplug the controllers (and dock or receiver), so macOS can replace the running driver without a restart.
-2. Run `make build && make install`. Each `make build` sets a new build number, so macOS sees a new driver version and replaces the old one. macOS replaces a driver only when the version differs: with the same version it keeps the running driver and still reports success (the app warns when that happens, for example after building straight from Xcode; bump `CURRENT_PROJECT_VERSION` or build with `make build`).
-3. In the app, click **Reinstall / Update Driver**, then plug the controller in.
-4. If the app says a restart is needed, or `systemextensionsctl list` shows `terminating for upgrade`, **restart the Mac**.
+### Rung sai motor ở chế độ HID
 
-## Uninstalling
+Ở chế độ GIP, lệnh rung là frame GIP chuẩn cho 4 motor, nên không có gì phải chỉnh. Ở chế độ HID, thứ tự 4 byte của báo cáo rung GameSir chỉ là giả định: mặc định `XPAD_GAMESIR_RUMBLE_ORDER=0` = mạnh, nhẹ, LT, RT. Để tìm thứ tự thật:
 
-1. Unplug the controllers. In XPadMac, open **Driver**, turn the driver switch off and confirm with **Turn Off Driver**. If the app says the driver turns off for good after a restart, restart the Mac.
-2. Run `make uninstall` to remove `/Applications/XPadMac.app`.
-3. Optionally:
-   - `make clean` removes the build products;
-   - delete `Config.local.xcconfig`;
-   - the App IDs, profiles and the registered Mac stay in your developer account; remove them at [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/) if you wish.
+1. Chạy lệnh này khi tay cầm đang ở `3537:1022` và **driver XPadMac chưa nhận nó**, ví dụ trước khi cài hoặc sau khi gỡ driver. Khi driver đang chạy, tay cầm hiện thành `045E:0B13` nên lệnh không tìm thấy nó; lúc đó hãy dùng nút **Thử rung** trong ứng dụng.
 
-**Order matters.** Deleting the app first leaves the driver in the system, and with SIP on `systemextensionsctl uninstall` does not work. If you deleted the app first, `make install` it again and turn the driver off.
+   ```sh
+   Tools/xpadctl/xpadctl rumble-probe
+   ```
 
-## Limitations and distribution
+   Lệnh gửi lần lượt `FF 00 00 00`, `00 FF 00 00`, `00 00 FF 00` và `00 00 00 FF`, mỗi mẫu 1 giây, rồi tắt rung. Ghi lại motor nào rung ở từng mẫu. Cuối cùng lệnh in bảng đối chiếu sang `XPAD_GAMESIR_RUMBLE_ORDER` 0, 1 hoặc 2.
+2. Nếu kết quả không phải 0, tạo file `Config.local.xcconfig` ở thư mục gốc (file này không được đưa vào git):
 
-- **A development-signed build runs only on registered Macs.** The driver activates only on a Mac whose Provisioning UDID is in the team's development profile. You cannot hand a built `.app` to someone else: each person builds it with their own team, or the team registers their Mac (at most 100 Macs per membership year) and rebuilds. Development certificates and profiles expire; run `make build` again when they do.
-- **Wide distribution needs Apple's approval.** To sign with Developer ID and notarize, the team's Account Holder must ask Apple for the distribution variants of the DriverKit entitlements:
+   ```text
+   GCC_PREPROCESSOR_DEFINITIONS = $(inherited) XPAD_GAMESIR_RUMBLE_ORDER=1
+   ```
+
+3. Chạy `make test && make build && make install` (các bài kiểm thử chạy cả ba thứ tự), rồi bấm **Cài lại / cập nhật driver**.
+
+Nếu thứ tự không khớp với cả ba lựa chọn, ghi lại đủ 4 kết quả và báo cho người phát triển.
+
+## Cập nhật driver
+
+Sau khi sửa mã hoặc kéo bản mới về:
+
+1. Chạy `make build && make install`. Mỗi lần `make build` tự đặt một số build mới (`CFBundleVersion`, là số giây kể từ 1970), nên macOS thấy đây là phiên bản driver mới và thay bản cũ. macOS chỉ thay driver khi phiên bản khác: nếu cùng phiên bản, nó giữ nguyên driver đang chạy mà vẫn báo thành công.
+2. Bấm **Cài lại / cập nhật driver**, rồi rút ra cắm lại tay cầm. Nếu ứng dụng báo "Driver phiên bản … đã được cài sẵn nên macOS giữ nguyên bản đang chạy", thì bản trong ứng dụng có cùng phiên bản với bản đã cài (ví dụ khi build thẳng trong Xcode, không qua `make build`): hãy tăng `CURRENT_PROJECT_VERSION` hoặc build lại bằng `make build`. Mục **Thông tin kỹ thuật** cho biết phiên bản driver trong ứng dụng.
+
+Nếu ứng dụng báo cần khởi động lại, hãy khởi động lại máy.
+
+## Gỡ cài đặt
+
+1. Trong XPadMac, mở mục **Trình điều khiển**, bấm **Gỡ cài đặt** rồi **Gỡ driver**. Nếu ứng dụng báo "Driver sẽ được gỡ hẳn sau khi bạn khởi động lại máy", hãy khởi động lại.
+2. Chạy `make uninstall` để xoá `/Applications/XPadMac.app`.
+3. Tuỳ chọn:
+   - `make clean` xoá các sản phẩm build;
+   - xoá `Config.local.xcconfig`;
+   - App ID, profile và máy đã đăng ký vẫn nằm trong tài khoản developer; xoá chúng ở [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/) nếu muốn.
+
+**Thứ tự quan trọng.** Xoá ứng dụng trước sẽ để driver lại trong hệ thống, và khi SIP bật thì `systemextensionsctl uninstall` không chạy được. Nếu lỡ xoá ứng dụng trước, hãy `make install` lại rồi bấm **Gỡ cài đặt**.
+
+## Giới hạn
+
+- **Ký development chỉ chạy trên Mac đã đăng ký với team.** Driver chỉ được kích hoạt trên máy có Provisioning UDID nằm trong profile development của team. Vì vậy không thể đưa file `.app` đã build cho người khác dùng. Mỗi người tự build với team của mình, hoặc team phải đăng ký thêm máy của họ. Chứng chỉ và profile development có hạn; khi hết hạn thì `make build` lại.
+- **Phát hành rộng cần Apple duyệt.** Để ký Developer ID và notarize, Account Holder phải xin các entitlement DriverKit bản phân phối:
   - `com.apple.developer.driverkit`;
-  - `com.apple.developer.driverkit.transport.usb`, listing each vendor ID in decimal (for example 3695 for PDP, `0E6F`);
+  - `com.apple.developer.driverkit.transport.usb`, ghi VID dạng thập phân, ví dụ 13623 cho GameSir;
   - `com.apple.developer.driverkit.family.hid.device`.
 
-  Request them at [developer.apple.com/contact/request/system-extension](https://developer.apple.com/contact/request/system-extension/), or on the App ID's Capability Requests tab ([how](https://developer.apple.com/help/account/capabilities/capability-requests/)). Review can take weeks or more. XPadMac does not have these entitlements. (`APP_DEVID_PROFILE` re-signs only the app; the driver stays development-signed, so it does not lift this limit.)
-- **The Microsoft identity is borrowed.** The driver publishes `045E:0B13` "Xbox Wireless Controller", Manufacturer "Microsoft", Transport `BluetoothLowEnergy`, although the real pad is on USB and not made by Microsoft. So:
-  - games show Xbox names and button glyphs;
-  - tools that need the real identity (firmware updaters, vendors' configuration software) do not recognise the pad;
-  - apps may treat the pad as wireless;
-  - there is no battery level.
+  Gửi yêu cầu tại [developer.apple.com/contact/request/system-extension](https://developer.apple.com/contact/request/system-extension/), hoặc ở tab Capability Requests của App ID ([hướng dẫn](https://developer.apple.com/help/account/capabilities/capability-requests/)). Năm 2026, việc duyệt mất từ vài tuần trở lên. XPadMac chưa có các entitlement này.
+- **Danh tính Microsoft là giả.** Driver công bố `045E:0B13` "Xbox Wireless Controller", Manufacturer "Microsoft", Transport `BluetoothLowEnergy`, dù tay cầm thật cắm USB và không phải của Microsoft. Hệ quả:
+  - game hiện tên và biểu tượng nút Xbox;
+  - công cụ nào cần danh tính thật (cập nhật firmware, phần mềm cấu hình của hãng) sẽ không nhận ra tay cầm;
+  - ứng dụng có thể coi tay cầm là không dây;
+  - không có mức pin, vì descriptor 283 byte không có báo cáo pin.
 
-  Apple has published no policy on a dext publishing another company's VID/PID; ask Apple DTS about it when you request distribution entitlements.
-- **Few controllers tested**: most vendors in the table have not been tried on real hardware.
+  Apple chưa công bố chính sách nào về việc dext công bố VID/PID của hãng khác; khi xin entitlement phân phối thì nên hỏi DTS.
+- **Kết nối**: cáp, dock hoặc receiver của GameSir, và Bluetooth cho GameSir G7 Pro (`XPadBTGamepad`). Tay cầm Xbox 360 / XInput có dây qua `XPad360Gamepad` (chỉ thiết bị composite mà macOS tự cấu hình). Không hỗ trợ tai nghe hay âm thanh qua tay cầm, đèn LED, hay đổi profile và gán lại nút của GameSir.
+- **Chế độ HID của GameSir (`1022`, cáp hoặc Bluetooth) kém chế độ GIP qua dock**:
+  - **không rung**: tay cầm bỏ qua hoặc từ chối mọi lệnh rung đã thử;
+  - cần analog và cò chỉ 8 bit;
+  - **nút Share chỉ là một cú chạm**: firmware gửi phím Print Screen nhấn rồi nhả sau khoảng 45 ms, lúc vừa nhấn, và không báo gì khi giữ hay khi thả. Ứng dụng thấy Share nháy một lần, không giữ được. Qua dock (GIP), Share là nút thật, giữ được.
+- **Bluetooth** (đã thử trên G7 Pro, firmware Bluetooth 1.1.11): có đủ nút, D-pad, cần analog, cò, nút Xbox và Share (dạng cú chạm), nhưng **không rung**. Bản Bluetooth cần quyền `com.apple.developer.driverkit.transport.hid` trong profile của driver: `make build` kiểm tra quyền này, và `make build XPAD_BT=0` build bản không có Bluetooth.
+- **Mới thử với một tay cầm**: chỉ GameSir G7 Pro trên Apple silicon. Các hãng khác trong bảng chưa được thử.
+- XPadMac **không liên kết với, không được Microsoft hay GameSir bảo trợ hoặc chứng nhận**. Xbox và Xbox Wireless Controller là nhãn hiệu của Microsoft. GameSir là nhãn hiệu của Guangzhou Chicken Run Network Technology Co., Ltd.
 
-## Project layout
+## Mã nguồn và kiểm thử
 
-| Path | Contents |
+| Thư mục | Nội dung |
 | --- | --- |
-| `Shared/` | the C99 core shared by the driver, `xpadctl` and the tests: `xpad.h` and `gip.h` (the contract between the parts), the Xbox report builder, the 283-byte descriptor, the GIP host `gip.c`, the authentication `gip_auth.c` and its crypto `gip_crypto.c`, the Xbox 360 translator `xpad_x360.c` |
-| `Driver/` | the DriverKit extension (`XPadGIPDevice`, `XPadGIPGamepad`, `XPadGIPAudio`, `XPad360Gamepad`), `Info.plist` (personalities), entitlements |
-| `App/` | the SwiftUI app XPadMac |
-| `Tools/xpadctl/` | the diagnostic tool |
-| `Tools/resign-app.py` | re-signs the app with a Developer ID profile (`make build APP_DEVID_PROFILE=…`) |
-| `Tests/` | unit tests of the core, and checks of the personalities (`check_personalities.py`), entitlements (`check_entitlements.py`) and profiles (`check_profiles.py`) |
-| `docs/` | [`DESIGN.md`](docs/DESIGN.md) and the research evidence (`research/`) |
-| `project.yml`, `Config.xcconfig`, `Makefile` | the XcodeGen spec, the shared build settings, the build entry points |
+| `Shared/` | lõi C99 dùng chung cho driver và xpadctl: `xpad.h` và `gip.h` (hợp đồng giữa các phần), bộ dịch GameSir, bộ dựng báo cáo Xbox, descriptor 283 byte, máy chủ GIP `gip.c` |
+| `Driver/` | DriverKit extension (`XPadHIDGamepad`, `XPadGIPDevice`, `XPadGIPGamepad`), `Info.plist` (personality), entitlement |
+| `App/` | ứng dụng SwiftUI XPadMac |
+| `Tools/xpadctl/` | công cụ chẩn đoán |
+| `Tests/` | kiểm thử phần lõi và kiểm tra personality (`check_personalities.py`) |
+| `docs/` | `DESIGN.md` và bằng chứng nghiên cứu (`research/`) |
 
-`make` targets:
+Các lệnh `make`:
 
 ```sh
-make test             # C core tests, DriverKit build check of Shared/, descriptor, auth vectors, personalities, entitlements
-make tool             # build Tools/xpadctl/xpadctl  (make tool WITH_LIBUSB=1: adds the gip command)
-make project          # generate XPadMac.xcodeproj from project.yml
-make build-unsigned   # build the app and driver unsigned (any Mac, no account)
-make build            # build signed (Apple Development)
-make check-product    # check the driver inside the app and its personalities
-make install          # copy to /Applications/XPadMac.app and open it
-make uninstall        # remove /Applications/XPadMac.app
-make clean            # remove build products
+make test             # kiểm thử lõi C, kiểm tra Shared/ build cho DriverKit, descriptor và personality
+make tool             # build Tools/xpadctl/xpadctl  (make tool WITH_LIBUSB=1: thêm lệnh gip)
+make project          # tạo XPadMac.xcodeproj từ project.yml
+make build-unsigned   # build ứng dụng và driver không ký (máy nào cũng được, không cần tài khoản)
+make build            # build có ký (Apple Development)
+make check-product    # kiểm tra driver trong gói ứng dụng và các personality của nó
+make install          # chép vào /Applications/XPadMac.app và mở
+make uninstall        # xoá /Applications/XPadMac.app
+make clean            # xoá sản phẩm build
 ```
 
-## Tests
+`xpadctl gip` (cần `make tool WITH_LIBUSB=1`) chạy máy chủ GIP trong userspace bằng libusb, để thử giao thức mà không cần driver. Lệnh này chiếm thiết bị USB và gửi lưu lượng GIP tới tay cầm, nên **đừng chạy nó khi driver đang nhận tay cầm**.
 
-`make test` (that is, `make -C Tests`) needs only Xcode's tools and no account. It:
+## Ghi công
 
-- checks that `Shared/*.c` builds for DriverKit and uses nothing beyond libSystem and the two platform hooks;
-- checks that `Shared/xpad_xbox_desc.c` is what `Tests/gen_xbox_desc.py` makes from the captured descriptor, and that `Tests/auth_vectors.h` is what `Tests/gen_auth_vectors.py` makes from the committed test keys (cross-checked with `openssl`; skipped without python3 or openssl);
-- checks that every personality in `Driver/Info.plist` uses a key combination IOUSBHostFamily matches, and that the driver's entitlements are exactly the four it needs;
-- runs the unit tests, built with the address and undefined-behaviour sanitizers: the descriptor, the Xbox report and scaling, the Xbox 360 messages, the GIP host replayed from a real bring-up capture (`docs/research/gip_bringup_capture.log`) plus fuzzing, the crypto primitives against published vectors, and the v1 and v2 authentication handshakes against a simulated pad.
+- **[AnyPad PS5](https://codeberg.org/elmonomalva0/Any-Pad-ps5)** của **elmonomalvad0**, và bản port **AnyPad PS4** của nó: `Shared/gip.c` lấy từ mã GIP của AnyPad, gồm máy trạng thái khởi động tay cầm, các ngoại lệ theo hãng, ack, ghép frame và lọc module. Bản gốc được giữ nguyên trong `docs/research/anypad_gip.c.orig`.
+- **[Linux xpad](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c)** và **[xone](https://github.com/dlundqvist/xone)**: giao thức GIP, bố cục input, vị trí nút Share, danh sách hãng GIP.
+- **[SDL](https://github.com/libsdl-org/SDL)**: driver HIDAPI Xbox One (bố cục input theo firmware), danh sách VID/PID.
+- **[xpadneo](https://github.com/atar-axis/xpadneo)**: report descriptor BLE 283 byte "unified" của Xbox Wireless Controller và định dạng báo cáo rung (các bit bật motor).
+- **[gamesir-linux-tools](https://github.com/broroeror/gamesir-linux-tools)** và FAQ của GameSir: các chế độ USB, các mã PID và các tổ hợp nút của G7 Pro.
+- Các bài trả lời của Apple DTS trên [Developer Forums](https://developer.apple.com/forums/thread/809202) về entitlement DriverKit bản Development.
 
-The finer targets are listed at the top of `Tests/Makefile`: for example `make -C Tests test` runs the unit tests only, `SAN=` builds them without the sanitizers, and `XPAD_TEST_VERBOSE=1` prints what the GIP code logs.
+## Giấy phép
 
-## Credits
-
-- **[AnyPad PS5](https://codeberg.org/elmonomalva0/Any-Pad-ps5)** by **elmonomalvad0**, and its **[AnyPad PS4](https://github.com/Vld439/AnyPad-PS4)** port: `Shared/gip.c` and `Shared/gip.h` are derived from a GIP module written on top of AnyPad PS4 and never published in that project (the bring-up state machine, vendor quirks, acknowledgements, chunked frames, module filtering). The module is kept verbatim in `docs/research/anypad_gip.c.orig` and `anypad_gip.h.orig`, with the AnyPad `pad.h` it uses in `anypad_pad.h.orig`; see [`docs/research/README.md`](docs/research/README.md).
-- **[xone](https://github.com/medusalix/xone)** by **Severin von Wnuck-Lipinski** and contributors (maintained fork: [dlundqvist/xone](https://github.com/dlundqvist/xone)), GPL-2.0-or-later: `Shared/gip_auth.c` (the host side of GIP authentication) and the PRF in `Shared/gip_crypto.c` are derived from `auth/auth.c` and `auth/crypto.c`; also the chunked framing and acknowledgement rules, the serial-number request, and the audio-interface reset.
-- **[Linux xpad](https://github.com/torvalds/linux/blob/master/drivers/input/joystick/xpad.c)**: the GIP and Xbox 360 input layouts, the Share button position, the 360 init and LED messages, the vendor list.
-- **[SDL](https://github.com/libsdl-org/SDL)**: the HIDAPI Xbox One and Xbox 360 drivers (the identification step, firmware-dependent input layouts), VID/PID lists.
-- **[xpadneo](https://github.com/atar-axis/xpadneo)**: the Xbox Wireless Controller's 283-byte "unified" BLE report descriptor and the rumble report format (motor enable bits).
-- Apple DTS's answers on the [Developer Forums](https://developer.apple.com/forums/thread/809202) about the Development variants of the DriverKit entitlements.
-
-See [`NOTICE`](NOTICE) for the full attributions.
-
-## License
-
-XPadMac is released under the **GNU General Public License, version 3 or (at your option) any later version** (GPL-3.0-or-later); see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE). It must be: `Shared/gip.c` derives from AnyPad's GPL-3.0-or-later code and `Shared/gip_auth.c` from xone's GPL-2.0-or-later code. If you distribute your own version, binaries included, provide its source code, keep the copyright notices, release your changes under the same license, and credit the original projects.
-
-## Trademarks
-
-Xbox, Xbox One, Xbox Series X|S and Xbox Wireless Controller are trademarks of Microsoft Corporation. Other product and company names are trademarks of their respective owners. XPadMac is an independent project and is **not affiliated with, endorsed by, or certified by Microsoft, Apple, or any controller vendor**.
+XPadMac phát hành theo **GPL-3.0-or-later** (xem [`LICENSE`](LICENSE)), vì `Shared/gip.c` phái sinh từ mã GPL-3.0-or-later của AnyPad PS4 / AnyPad PS5. Nếu bạn phát hành phiên bản riêng, hãy giữ các thông báo bản quyền, phát hành các thay đổi theo cùng giấy phép, và ghi công elmonomalvad0 cùng dự án gốc.

@@ -7,8 +7,7 @@
 #               the app at Contents/Library/SystemExtensions
 #
 # DEVELOPMENT_TEAM, BUNDLE_ID_PREFIX and the versions come from
-# Config.xcconfig (and the git-ignored Config.local.xcconfig it includes);
-# command-line build settings override them.
+# Config.xcconfig; command-line build settings override them.
 name: XPadMac
 
 options:
@@ -63,12 +62,7 @@ targets:
         SWIFT_APPROACHABLE_CONCURRENCY: YES
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY: YES
-        # Localization: English source strings in the code, Vietnamese in
-        # App/Localizable.xcstrings (String Catalog). The compiler extracts
-        # every LocalizedStringKey / String(localized:) literal; the app
-        # follows the macOS language.
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
-        SWIFT_EMIT_LOC_STRINGS: YES
       configs:
         Debug:
           ENABLE_HARDENED_RUNTIME: NO
@@ -96,7 +90,12 @@ targets:
         PRODUCT_NAME: $(PRODUCT_BUNDLE_IDENTIFIER)
         INFOPLIST_FILE: Driver/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        CODE_SIGN_ENTITLEMENTS: Driver/XPadDriver.entitlements
+        # Driver/XPadDriver.entitlements, or the -noBT one for XPAD_BT=0
+        # (Config.xcconfig).
+        CODE_SIGN_ENTITLEMENTS: $(XPAD_DEXT_ENTITLEMENTS)
+        # The script below edits the built Info.plist, which a sandboxed
+        # script could not.
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
         HEADER_SEARCH_PATHS:
           - $(inherited)
           - $(SRCROOT)/Shared
@@ -117,6 +116,25 @@ targets:
           - -Wall
           - -Wextra
           - -Wno-unused-parameter
+    # Runs after the Info.plist is processed and before the dext is signed.
+    # XPAD_BT=0 (Config.xcconfig): a dext without transport.hid must not
+    # carry the IOHIDInterface personality. XPAD_BT=1 after a XPAD_BT=0
+    # build: Xcode may keep the stripped Info.plist, so refuse it.
+    postBuildScripts:
+      - name: XPAD_BT personality
+        basedOnDependencyAnalysis: false
+        shell: /bin/sh
+        script: |
+          plist="${TARGET_BUILD_DIR}/${INFOPLIST_PATH}"
+          if [ "${XPAD_BT}" = "0" ]; then
+            if /usr/libexec/PlistBuddy -c "Print :IOKitPersonalities:XPadGameSirBT" "$plist" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c "Delete :IOKitPersonalities:XPadGameSirBT" "$plist" || exit 1
+            fi
+            echo "XPAD_BT=0: no XPadGameSirBT personality in $plist"
+          elif ! /usr/libexec/PlistBuddy -c "Print :IOKitPersonalities:XPadGameSirBT" "$plist" >/dev/null 2>&1; then
+            echo "error: $plist has no XPadGameSirBT (left from an XPAD_BT=0 build?): run make clean and build again" >&2
+            exit 1
+          fi
 
 schemes:
   # The app's scheme lists only the app: the driver is built (for DriverKit)

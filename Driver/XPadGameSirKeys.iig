@@ -1,0 +1,70 @@
+/*
+ * XPadGameSirKeys: interface 1 of the GameSir G7 Pro in its HID mode
+ * (3537:1022), and in its XInput mode (3537:100A, where XPad360Gamepad
+ * drives interface 0 and reads the Share button from here the same way;
+ * no rumble is posted then, and a level left from HID mode is not sent:
+ * only posts made after Start are). That interface is a keyboard / consumer /
+ * mouse HID whose report descriptor macOS fails to parse, so nothing reads
+ * it; the pad sends its Share button there, as the keyboard key Print
+ * Screen (0x46).
+ *
+ * This service reads the interface's interrupt-IN endpoint (async reads,
+ * never cancelled while the pad is in use), and records the Share button
+ * for XPadHIDGamepad, which drives interface 0 of the same pad and puts it
+ * in the Xbox report (see XPadShare.h). The other way, it sends the rumble
+ * XPadHIDGamepad posts as GameSir's vendor command on the interface's
+ * interrupt-OUT endpoint, checked every 20 ms. It publishes nothing itself.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+#ifndef XPadGameSirKeys_h
+#define XPadGameSirKeys_h
+
+#include <Availability.h>
+#include <DriverKit/IOService.iig>
+#include <DriverKit/OSAction.iig>
+#include <DriverKit/IOTimerDispatchSource.iig>
+#include <USBDriverKit/IOUSBHostInterface.iig>
+#include <USBDriverKit/IOUSBHostPipe.iig>
+
+class XPadGameSirKeys : public IOService
+{
+public:
+    virtual bool init() override;
+
+    virtual void free() override;
+
+    /* Opens interface 1 and queues the reads. */
+    virtual kern_return_t Start(IOService *provider) override;
+
+    /* Aborts the reads, closes the interface, releases the Share button. */
+    virtual kern_return_t Stop(IOService *provider) override;
+
+protected:
+    virtual void ReadComplete(OSAction *action TARGET,
+                              IOReturn status,
+                              uint32_t actualByteCount,
+                              uint64_t completionTimestamp) TYPE(IOUSBHostPipe::CompleteAsyncIO);
+
+    virtual void WriteComplete(OSAction *action TARGET,
+                               IOReturn status,
+                               uint32_t actualByteCount,
+                               uint64_t completionTimestamp) TYPE(IOUSBHostPipe::CompleteAsyncIO);
+
+    virtual void TimerFired(OSAction *action TARGET,
+                            uint64_t time) TYPE(IOTimerDispatchSource::TimerOccurred);
+
+private:
+    bool openInterface(IOService *provider) LOCALONLY;
+
+    kern_return_t submitRead(uint32_t index) LOCALONLY;
+
+    void teardown() LOCALONLY;
+
+    /* Sends the posted rumble level if it is new and no write is in flight. */
+    void sendRumble() LOCALONLY;
+
+    void armTimer() LOCALONLY;
+};
+
+#endif /* XPadGameSirKeys_h */
