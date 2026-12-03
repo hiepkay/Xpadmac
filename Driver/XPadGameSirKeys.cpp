@@ -73,6 +73,7 @@ struct XPadGameSirKeys_IVars {
     bool                      tornDown;
     bool                      share;
     uint64_t                  shareEvents, failures;
+    uint8_t                   otherReports[256];    /* probe: reports logged, by ID */
 };
 
 bool XPadGameSirKeys::init()
@@ -352,6 +353,16 @@ void IMPL(XPadGameSirKeys, ReadComplete)
                                                                          : (uint32_t)ivars->readMap[index].length;
 
         ivars->readErrors = 0;
+        /* Probe: what else the interface sends, the first few of each ID. */
+        if (report && length && report[0] != kKeyboardReportID && ivars->otherReports[report[0]] < 5) {
+            char hex[3 * kReadSize + 1] = "";
+            size_t k = 0;
+
+            ivars->otherReports[report[0]]++;
+            for (uint32_t i = 0; i < length && k + 4 <= sizeof hex; i++)
+                k += (size_t)snprintf(hex + k, sizeof hex - k, "%02x ", report[i]);
+            XPadLog("GameSir keys: report %02x, %u bytes: %{public}s", report[0], length, hex);
+        }
         if (report && length > kFirstKey && report[0] == kKeyboardReportID) {
             bool share = false;
             for (uint32_t i = kFirstKey; i < length; i++) {

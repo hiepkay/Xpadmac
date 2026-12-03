@@ -81,6 +81,9 @@ protected:
 private:
     bool openInterface(IOService *provider) LOCALONLY;
 
+    /* The motion probe's timer work (see XPad360Gamepad.cpp). */
+    void probeTick(long now) LOCALONLY;
+
     bool createIO() LOCALONLY;
 
     kern_return_t submitRead(uint32_t index) LOCALONLY;

@@ -49,6 +49,14 @@ static constexpr uint16_t kInitValue = 0x0100;
 static constexpr uint16_t kInitLength = 20;
 static constexpr uint32_t kInitTimeoutMs = 100;
 
+/* Motion probe, GameSir 3537:100A only. Nothing is sent until both stick
+ * buttons are held for 2 s; then 0F 00 SS 02 F2 00 every 250 ms, as in GIP
+ * mode, and what comes back is logged. Holding them again ends it; no
+ * motion frame in 5 s or a failed write ends it until replugged. */
+static constexpr uint16_t kProbeVID = 0x3537, kProbePID = 0x100A;
+static constexpr uint32_t kProbeReadSize = 64;      /* a 64-byte frame is two packets; input ends on a short one */
+static constexpr long     kProbeHoldMs = 2000, kProbeBeatMs = 250, kProbeSilentMs = 5000;
+
 struct XPad360Message {
     uint8_t length;
     uint8_t bytes[kMessageMax];
@@ -110,7 +118,72 @@ struct XPad360Gamepad_IVars {
     char                      serial[64];
 
     uint64_t                  readFailures, writeErrors, messagesDropped, reportErrors, otherMessages;
+
+    bool                      probe, probeOn, probeStopped, probeCombo, probeDone;
+    uint8_t                   probeSeq, probeTail[6];       /* the OR of input bytes 14..19 */
+    long                      probeComboAt, probeBeatAt, probeRxAt, probeLogAt;
+    uint64_t                  probeFrames, probeOther;
+    int32_t                   probeN, probeInputs, probeMin[6], probeMax[6], probeSum[6];
 };
+
+static void XPadProbeHex(char *out, size_t max, const uint8_t *p, size_t n)
+{
+    size_t k = 0;
+
+    out[0] = 0;
+    for (size_t i = 0; i < n && k + 4 <= max; i++) k += (size_t)snprintf(out + k, max - k, "%02x ", p[i]);
+}
+
+static void XPadProbeWindow(XPad360Gamepad_IVars *v, long now)
+{
+    v->probeN = v->probeInputs = 0;
+    v->probeLogAt = now;
+    for (int i = 0; i < 6; i++) {
+        v->probeMin[i] = 32767;
+        v->probeMax[i] = -32768;
+        v->probeSum[i] = 0;
+    }
+}
+
+static void XPadProbeStop(XPad360Gamepad_IVars *v, const char *why)
+{
+    if (!v->probeOn) return;
+    v->probeOn = false;
+    v->probeStopped = true;
+    XPadLog("X360 probe: stopped (%{public}s), %llu motion frames; not again until replugged", why, v->probeFrames);
+}
+
+/* Whether a transfer is not the pad's input: it is logged, not published. */
+static bool XPadProbeRead(XPad360Gamepad_IVars *v, const uint8_t *b, uint64_t length, long now)
+{
+    char hex[3 * 64 + 1];
+
+    if (!v->probe) return false;
+    if (length >= XPAD_X360_INPUT_LEN && b[0] == XPAD_X360_MSG_INPUT && b[1] == XPAD_X360_INPUT_LEN) {
+        for (int i = 0; i < 6; i++) v->probeTail[i] |= b[14 + i];
+        v->probeInputs++;
+        return false;
+    }
+    if (!v->probeOn) return false;
+    if (length == 64 && b[0] == 0x10 && b[3] == 0x3C && b[4] == 0xE0) {
+        if (v->probeFrames++ < 5) {
+            XPadProbeHex(hex, sizeof hex, b, 64);
+            XPadLog("X360 probe: motion %llu: %{public}s", v->probeFrames, hex);
+        }
+        for (int i = 0; i < 6; i++) {
+            int32_t x = (int16_t)(uint16_t)(b[17 + 2 * i] | b[18 + 2 * i] << 8);
+            if (x < v->probeMin[i]) v->probeMin[i] = x;
+            if (x > v->probeMax[i]) v->probeMax[i] = x;
+            v->probeSum[i] += x;
+        }
+        v->probeN++;
+        v->probeRxAt = now;
+    } else if (length && v->probeOther++ < 20) {
+        XPadProbeHex(hex, sizeof hex, b, length < 64 ? (size_t)length : 64);
+        XPadLog("X360 probe: other, %llu bytes: %{public}s", length, hex);
+    }
+    return true;
+}
 
 bool XPad360Gamepad::init()
 {
@@ -331,6 +404,8 @@ bool XPad360Gamepad::openInterface(IOService *provider)
 
     ivars->readSize = inMaxPacket > kReadSize ? inMaxPacket : kReadSize;
     if (ivars->readSize > kReadSizeMax) ivars->readSize = kReadSizeMax;
+    ivars->probe = ivars->vid == kProbeVID && ivars->pid == kProbePID;
+    if (ivars->probe && ivars->readSize < kProbeReadSize) ivars->readSize = kProbeReadSize;
     return true;
 }
 
@@ -410,6 +485,7 @@ void IMPL(XPad360Gamepad, ReadComplete)
                                                                          : ivars->readMap[index].length;
 
         ivars->readErrors = 0;
+        if (XPadProbeRead(ivars, bytes, length, XPadNowMs())) break;
         if (xpad_x360_parse(bytes, (size_t)length, &ivars->state)) {
             if (!ivars->sawInput) {
                 ivars->sawInput = true;
@@ -537,6 +613,7 @@ void IMPL(XPad360Gamepad, WriteComplete)
         if (status == kIOReturnSuccess) ivars->rumbleResends = 0;
         else ivars->rumbleResend = true;
     }
+    if (status != kIOReturnSuccess && ivars->writeBytes[0] == 0x0F) XPadProbeStop(ivars, "heartbeat failed");
     switch (status) {
     case kIOReturnSuccess:
         ivars->writeErrorsInRow = 0;
@@ -577,6 +654,61 @@ void XPad360Gamepad::expireRumble(long now)
         XPadLog("X360 %{public}s: rumble expired with no stop: motors stopped", ivars->name);
 }
 
+void XPad360Gamepad::probeTick(long now)
+{
+    XPad360Gamepad_IVars *v = ivars;
+    bool down = (v->state.buttons & XPAD_BTN_LS) && (v->state.buttons & XPAD_BTN_RS);
+
+    if (!v->probe) return;
+    if (down && !v->probeCombo) {
+        v->probeComboAt = now;
+        v->probeDone = false;
+    }
+    v->probeCombo = down;
+    if (down && !v->probeDone && now - v->probeComboAt >= kProbeHoldMs) {
+        v->probeDone = true;
+        XPadLog("X360 probe: input bytes 14..19 so far, ORed: %02x %02x %02x %02x %02x %02x", v->probeTail[0],
+                v->probeTail[1], v->probeTail[2], v->probeTail[3], v->probeTail[4], v->probeTail[5]);
+        if (v->probeOn) {
+            v->probeOn = false;
+            XPadLog("X360 probe: closed, %llu motion frames, %llu others", v->probeFrames, v->probeOther);
+        } else if (v->probeStopped) {
+            XPadLog("X360 probe: not opened, it was stopped: replug the pad");
+        } else {
+            v->probeOn = true;
+            v->probeFrames = v->probeOther = 0;
+            v->probeRxAt = now;
+            v->probeBeatAt = now - kProbeBeatMs;
+            XPadProbeWindow(v, now);
+            XPadLog("X360 probe: opened");
+        }
+    }
+    if (!v->probeOn) return;
+    if (now - v->probeRxAt >= kProbeSilentMs) {
+        XPadProbeStop(v, v->probeFrames ? "the frames ended" : "no motion frame in 5 s");
+        return;
+    }
+    if (now - v->probeBeatAt >= kProbeBeatMs) {
+        uint8_t beat[] = { 0x0F, 0x00, 0, 0x02, 0xF2, 0x00 };
+
+        if (++v->probeSeq == 0) v->probeSeq = 1;
+        beat[2] = v->probeSeq;
+        v->probeBeatAt = now;
+        if (!sendMessage(beat, sizeof beat)) {
+            XPadProbeStop(v, "heartbeat not queued");
+            return;
+        }
+    }
+    if (now - v->probeLogAt >= 1000) {
+        int32_t n = v->probeN ? v->probeN : 1;
+        XPadLog("X360 probe: %d motion, %d input in %ld ms; mean gyro %d/%d/%d accel %d/%d/%d; gyro min %d/%d/%d "
+                "max %d/%d/%d", v->probeN, v->probeInputs, now - v->probeLogAt, v->probeSum[0] / n,
+                v->probeSum[1] / n, v->probeSum[2] / n, v->probeSum[3] / n, v->probeSum[4] / n, v->probeSum[5] / n,
+                v->probeMin[0], v->probeMin[1], v->probeMin[2], v->probeMax[0], v->probeMax[1], v->probeMax[2]);
+        XPadProbeWindow(v, now);
+    }
+}
+
 void IMPL(XPad360Gamepad, TimerFired)
 {
     (void)action;
@@ -594,6 +726,7 @@ void IMPL(XPad360Gamepad, TimerFired)
     /* The Share button comes from interface 1 on its own schedule: a pad
      * that sends nothing while untouched would otherwise publish it late. */
     if (XPadShareGet(ivars->locationID) != ivars->publishedShare) publish(0);
+    probeTick(XPadNowMs());
     startWrite();
     armTimer();
 }
